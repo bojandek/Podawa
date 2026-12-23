@@ -26,7 +26,7 @@ export function Site({ children, stock = "bg-paper-pink", top }: { children: Rea
         <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-x-10 gap-y-8 px-4 py-12 sm:px-6">
           <div><Logo /><p className="mt-2 text-sm text-desk">{APP} is independent and not affiliated with LinkedIn.</p></div>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2">
-            {[["/tools", "Free tools"], ["/pricing", "Pricing"], ["/privacy", "How we handle data"]].map(([h, t]) => <Link key={h} className="inline-flex min-h-11 items-center underline decoration-paper-pink decoration-2 underline-offset-4 hover:decoration-[3px]" href={h!}>{t}</Link>)}
+            {[["/tools", "Free tools"], ["/pricing", "Pricing"], ["/terms", "Terms"], ["/refunds", "Refunds"], ["/privacy", "How we handle data"]].map(([h, t]) => <Link key={h} className="inline-flex min-h-11 items-center underline decoration-paper-pink decoration-2 underline-offset-4 hover:decoration-[3px]" href={h!}>{t}</Link>)}
           </nav>
         </div>
       </footer>

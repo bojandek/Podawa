@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { login, signup } from "@/app/actions";
+import { operator } from "@/lib/legal";
 import type { PaidPlan } from "@/lib/plans";
 import { ActionForm, TimezoneField } from "./form";
 import { Slip } from "./ui";
@@ -16,6 +17,7 @@ export function Entry({ mode, invite = "", team, plan }: { mode: "login" | "sign
         <label className="block"><span className="label">Email</span><input className="field" type="email" name="email" autoComplete="email" required /></label>
         <label className="block"><span className="label">Password</span><input className="field" type="password" name="password" autoComplete={up ? "new-password" : "current-password"} required minLength={up ? 10 : undefined} />{up && <span className="hint mt-1 block">At least 10 characters</span>}</label>
       </ActionForm>
+      {up && operator().inForce && <p className="hint mt-5">By creating an account you accept the <Link className="link" href="/terms">terms of use</Link>. We explain here <Link className="link" href="/privacy">how we handle data</Link>.</p>}
       {!up && <p className="mt-5"><Link className="link" href="/forgot">Forgot your password?</Link></p>}
       <p className="mt-8 text-soft">{up ? <>Already have an account? <Link className="link" href={`/login${q}`}>Log in</Link></> : <>New here? <Link className="link" href={`/signup${q}`}>Create an account</Link></>}</p>
     </Slip>
