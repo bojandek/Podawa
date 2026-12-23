@@ -8,11 +8,19 @@ import { fromLocalInput, toLocalInput } from "@/lib/time";
 const level = (t: string, id: string) => coach(t).checks.find((c) => c.id === id)?.level;
 
 describe("coach", () => {
-  it("flags begging for reactions in both languages and leaves real questions alone", () => {
-    for (const t of ["Comment YES and I will send it", "Like this post if you agree", "Tag a friend who needs this", "Lajkujte ako se slažete", "Označite kolegu kojem treba"])
+  it("flags begging for reactions in several languages and leaves real questions alone", () => {
+    for (const t of ["Comment YES and I will send it", "Like this post if you agree", "Tag a friend who needs this", "Lajkujte ako se slažete", "Označite kolegu kojem treba", "Comenta “SÍ” y te lo envío", "Marque um colega que precisa disso", "Commentez « oui » pour le guide", "Kommentiere „JA“ für den Link", "Commenta “info” e te lo mando"])
       expect(hasEngagementBait(t), t).toBe(true);
-    for (const t of ["What would you have done?", "I like to work early.", "We share an office with a bakery.", "Is the hook clear?", "Šta biste vi uradili?", "I would like more detail on pricing"])
+    for (const t of ["What would you have done?", "I like to work early.", "We share an office with a bakery.", "Is the hook clear?", "Šta biste vi uradili?", "I would like more detail on pricing", "¿Qué habrías hecho tú?", "Ich schreibe jeden Tag.", "Notre équipe commente chaque projet."])
       expect(hasEngagementBait(t), t).toBe(false);
+  });
+  it("reads scripts without spaces or capitals", () => {
+    const ja = "新人研修を9日から3日に短縮しました。\n\n変えたのはチェックリスト一枚だけです。";
+    expect(coach(ja).words).toBeGreaterThan(10);
+    expect(level(ja, "sentences")).toBe("good");
+    expect(level("私たちは採用のやり方を変えました。", "specifics")).toBeUndefined();
+    expect(level("خفضنا مدة التدريب من ٩ أيام إلى ٣.", "specifics")).toBe("good");
+    expect(toLittleText("#हिन्दी")).toBe("{hashtag|\\#|हिन्दी}");
   });
   it("blocks unfinished AI gaps and posts over the limit", () => {
     expect(coach("We cut it to [[add: number]] days.").blockers).toHaveLength(1);

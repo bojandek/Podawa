@@ -263,6 +263,16 @@ describe("own account", () => {
     await A.changePassword(ana, PW, "a brand new pw");
     expect(await A.login("ana@example.com", "a brand new pw")).toBe(ana.user.id);
   });
+  it("exports the person's own data and nothing secret", async () => {
+    await A.addAuthor({ ...ana, workspace: { ...ana.workspace, plan: "pro" } }, "Second", "Asia/Tokyo");
+    await db.q("update authors set linkedin_token = 'sealed-token' where workspace_id = $1", [ana.workspace.id]);
+    const [a] = await A.listAuthors(ana), [b] = await A.listAuthors(ben);
+    await P.createPost(ana, a!.id, "mine"); await P.createPost(ben, b!.id, "not mine");
+    const out = await A.exportData(ana);
+    expect(out.authors.map((x) => x.timezone)).toEqual(["Europe/Sarajevo", "Asia/Tokyo"]);
+    expect(out.posts.map((x) => x.body)).toEqual(["mine"]);
+    expect(JSON.stringify(out)).not.toMatch(/sealed-token|password_hash|not mine/);
+  });
   it("cannot be deleted while a plan would keep charging, and hands circles over", async () => {
     const circle = await C.createCircle(ana, "Founders", "");
     await C.joinCircle(ben, (await C.getCircle(ana, circle)).invite_code);

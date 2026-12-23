@@ -3,10 +3,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { closeSession, openSession, resolveSession } from "./accounts";
+import { appUrl } from "./linkedin";
 
 const COOKIE = "odziv_session";
 const WS = "odziv_workspace";
-const base = () => ({ httpOnly: true, sameSite: "lax" as const, secure: (process.env.APP_URL ?? "").startsWith("https://"), path: "/" });
+const base = () => ({ httpOnly: true, sameSite: "lax" as const, secure: appUrl().startsWith("https://"), path: "/" });
 
 export const currentCtx = cache(async () => {
   const jar = await cookies();

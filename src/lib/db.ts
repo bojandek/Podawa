@@ -80,6 +80,8 @@ const g = globalThis as { __odzivDb?: Promise<Db> };
 export function getDb(): Promise<Db> {
   g.__odzivDb ??= (async () => {
     const url = process.env.DATABASE_URL;
+    if (!url && process.env.NODE_ENV === "production" && !process.env.EMBEDDED_DB_DIR)
+      throw new Error("Set DATABASE_URL. The embedded database lives in a local folder, and hosts wipe that on every deploy.");
     const db = url ? await openPostgres(url) : await openEmbedded(process.env.EMBEDDED_DB_DIR ?? ".data/db");
     await migrate(db);
     return db;

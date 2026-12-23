@@ -218,7 +218,7 @@ function AiPanel({ authorId, body, use, ai }: { authorId: string; body: string; 
   );
 }
 function Suggestion({ title, children, onUse }: { title?: string; children: string; onUse: () => void }) {
-  return <div className="card p-4">{title && <p className="mb-2 text-sm font-semibold">{title}</p>}<p className="whitespace-pre-wrap break-words">{children}</p><button className="btn btn-plain mt-3" onClick={onUse}>Use this</button></div>;
+  return <div className="card p-4">{title && <p className="mb-2 text-sm font-semibold">{title}</p>}<p dir="auto" className="whitespace-pre-wrap break-words">{children}</p><button className="btn btn-plain mt-3" onClick={onUse}>Use this</button></div>;
 }
 
 function CirclePanel({ post, circles, feedback, locked, flush }: Props & { locked: boolean; flush: () => Promise<number | null> }) {

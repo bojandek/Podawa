@@ -22,4 +22,7 @@ export const plans: Record<PlanId, Plan> = {
   agency: { id: "agency", name: "Agency", price: 99, for: "Ghostwriters with client sign-off", authors: 10, ai: 2000, scheduled: ANY, circles: ANY },
 };
 
+/** One currency everywhere. Paddle converts it to the buyer's own at checkout. */
+export const CURRENCY = "USD";
+export const money = (n: number) => `$${n}`;
 export const limitText = (n: number) => (n === ANY ? "Unlimited" : n.toLocaleString("en"));

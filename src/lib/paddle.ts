@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-/** The parts of Paddle's API that billing uses. Paddle is the seller of record: it charges cards, adds VAT and sends invoices. */
+/** The parts of Paddle's API that billing uses. Paddle is the seller of record: it charges cards, adds tax and sends invoices. */
 export class PaddleError extends Error {
   constructor(public status: number, public code: string, detail: string) { super(`Paddle ${status} ${code}: ${detail}`); }
 }

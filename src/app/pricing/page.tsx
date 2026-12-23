@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Site } from "@/components/site";
 import { billingReady } from "@/lib/billing";
-import { limitText, plans } from "@/lib/plans";
+import { limitText, money, plans } from "@/lib/plans";
 
-export const metadata: Metadata = { title: "Pricing", description: "Free to start. Paid plans from €19 a month." };
+export const metadata: Metadata = { title: "Pricing", description: "Free to start. Paid plans from $19 a month." };
 export const dynamic = "force-dynamic";
 export default function Pricing() {
   const open = billingReady();
@@ -14,14 +14,14 @@ export default function Pricing() {
     <Site>
       <div className="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
         <h1 className="text-4xl font-extrabold sm:text-6xl">Pay for writing help, not for likes</h1>
-        <p className="mt-4 max-w-xl text-lg text-soft">Every plan has the coach, circles, calendar and insights. Paid plans raise the limits. Prices exclude VAT, and you can cancel any month.</p>
+        <p className="mt-4 max-w-xl text-lg text-soft">Every plan has the coach, circles, calendar and insights. Paid plans raise the limits. Prices are in US dollars and exclude tax. You can pay in your own currency where our payment partner supports it, and you can cancel any month.</p>
         {!open && <p className="mt-4 max-w-xl rounded-lg bg-amber-wash px-4 py-3 text-amber">Online payment is not open yet. Every account starts on the free plan.</p>}
         <ul className="mt-10 grid gap-px overflow-hidden rounded-xl border bg-line sm:grid-cols-2 lg:grid-cols-4">
           {all.map((p) => (
             <li key={p.id} className="flex flex-col bg-card p-6">
               <h2 className="text-2xl font-bold">{p.name}</h2>
               <p className="mt-1 text-soft lg:min-h-12">{p.for}</p>
-              <p className="mt-5"><strong className="font-display text-5xl font-extrabold tracking-tight">€{p.price}</strong> <span className="text-soft">{p.price ? "a month" : "for good"}</span></p>
+              <p className="mt-5"><strong className="font-display text-5xl font-extrabold tracking-tight">{money(p.price)}</strong> <span className="text-soft">{p.price ? "a month" : "for good"}</span></p>
               <dl className="mt-6 grow space-y-2">{rows.map(([l, k]) => <div key={k} className="flex justify-between gap-3 border-t pt-2"><dt className="text-soft">{l}</dt><dd className="font-semibold">{limitText(p[k])}</dd></div>)}</dl>
               {p.id === "free" && <Link href="/signup" className="btn btn-main mt-6">Start free</Link>}
               {open && p.id !== "free" && <Link href={`/signup?plan=${p.id}`} className="btn btn-plain mt-6">Choose {p.name}</Link>}

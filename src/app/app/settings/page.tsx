@@ -1,6 +1,6 @@
 import { addAuthor, changeEmail, changePassword, createInvite, deleteAccount, removeAuthor, removeMember, resendVerification, updateAuthor, updateProfile, updateWorkspace } from "@/app/actions";
 import { PaymentCheck } from "@/components/checkout";
-import { ActionForm, InviteForm } from "@/components/form";
+import { ActionForm, InviteForm, TimezoneField } from "@/components/form";
 import { PlanSection } from "@/components/plan";
 import { Head } from "@/components/ui";
 import { getAccount, listAuthors, listMembers } from "@/lib/accounts";
@@ -37,7 +37,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <div className="max-w-3xl space-y-14 [&>section]:scroll-mt-6">
         <section id="voice"><h2 className="text-2xl font-semibold">Voice</h2><p className="mb-5 mt-1 text-soft">Who the posts are for and how they should sound. AI drafts follow this.</p>
           <div className="space-y-6">{authors.map((a, i) => <AuthorCard key={a.id} a={a} open={i === 0} edit={ctx.role !== "client"} removable={owner && authors.length > 1} />)}</div>
-          {owner && (authors.length < plan.authors ? <ActionForm action={addAuthor} submit="Add author" busy="Adding" button="btn btn-plain" clear className="mt-6 flex flex-wrap items-end gap-3"><label className="grow"><span className="label">Another person you write for</span><input name="name" required maxLength={80} className="field" /></label></ActionForm> : <p className="hint mt-4">Your plan includes {plan.authors} {plan.authors === 1 ? "author" : "authors"}.</p>)}
+          {owner && (authors.length < plan.authors ? <ActionForm action={addAuthor} submit="Add author" busy="Adding" button="btn btn-plain" clear className="mt-6 flex flex-wrap items-end gap-3"><label className="grow"><span className="label">Another person you write for</span><input name="name" required maxLength={80} className="field" /></label><TimezoneField /></ActionForm> : <p className="hint mt-4">Your plan includes {plan.authors} {plan.authors === 1 ? "author" : "authors"}.</p>)}
         </section>
         <section id="workspace"><h2 className="mb-4 text-2xl font-semibold">Workspace and approval</h2>
           <ActionForm action={updateWorkspace} submit="Save" className="space-y-4"><fieldset disabled={!owner} className="space-y-4">
@@ -56,6 +56,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <div className="mt-8 divide-y rounded-xl border bg-card">
             <Fold t="Change email" d={ctx.user.email}><ActionForm action={changeEmail} submit="Change email" clear className="space-y-4"><Secret l="New email" n="email" type="email" ac="email" /><Secret l="Current password" n="password" ac="current-password" /></ActionForm></Fold>
             <Fold t="Change password"><ActionForm action={changePassword} submit="Change password" clear className="space-y-4"><Secret l="Current password" n="current" ac="current-password" /><Secret l="New password, at least 10 characters" n="next" ac="new-password" min={10} /></ActionForm></Fold>
+            <Fold t="Download your data"><p className="mb-4 text-soft">One JSON file with your account, posts, numbers, ideas and feedback.</p><a className="btn btn-plain" href="/api/export" download>Download</a></Fold>
             <Fold t="Delete account"><p className="mb-4 text-soft">This removes you and every workspace you own, with its drafts, numbers and people. It cannot be undone.</p><ActionForm action={deleteAccount} submit="Delete my account" confirm="Delete everything" busy="Deleting" button="btn btn-red" className="space-y-4"><Secret l="Current password" n="password" ac="current-password" /></ActionForm></Fold>
           </div></section>
       </div>

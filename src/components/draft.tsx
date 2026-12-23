@@ -26,10 +26,10 @@ export function MarkedEditor({ value, onChange, checks, disabled, label, placeho
   const type = "w-full whitespace-pre-wrap break-words px-4 py-4 text-[1.0625rem] leading-[1.65] font-sans sm:px-5";
   return (
     <div className="relative overflow-hidden rounded-xl border border-[#93a39a] bg-card focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-leaf">
-      <div ref={back} aria-hidden className={`${type} pointer-events-none absolute inset-0 overflow-hidden text-transparent [scrollbar-gutter:stable]`}>
+      <div ref={back} aria-hidden dir="auto" className={`${type} pointer-events-none absolute inset-0 overflow-hidden text-transparent [scrollbar-gutter:stable]`}>
         {pieces.map((p, i) => (p.m ? <mark key={i} className="pen">{p.t}</mark> : <span key={i}>{p.t}</span>))}{"\n"}
       </div>
-      <textarea id={id} aria-label={label} placeholder={placeholder} value={value} disabled={disabled} rows={rows} spellCheck
+      <textarea id={id} dir="auto" aria-label={label} placeholder={placeholder} value={value} disabled={disabled} rows={rows} spellCheck
         onChange={(e) => onChange(e.target.value)} onScroll={(e) => { if (back.current) back.current.scrollTop = e.currentTarget.scrollTop; }}
         className={`${type} relative block resize-y bg-transparent outline-none placeholder:text-[#66766d] disabled:text-soft [scrollbar-gutter:stable]`} />
     </div>
@@ -71,8 +71,8 @@ export function Preview({ name, headline, body }: { name: string; headline: stri
           <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-mint font-display font-bold text-leaf">{name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
           <div className="min-w-0"><p className="truncate font-semibold">{name}</p><p className="truncate text-sm text-soft">{headline || "Your headline"}</p></div>
         </div>
-        <p className="mt-3 whitespace-pre-wrap break-words">{f.shown || <span className="text-soft">Your post shows up here.</span>}{f.hidden && <span className="text-soft"> …more</span>}</p>
-        {f.hidden && <p className="mt-3 whitespace-pre-wrap break-words border-t border-dashed pt-3 text-soft">{body.trim().slice(f.shown.length).trimStart()}</p>}
+        <p dir="auto" className="mt-3 whitespace-pre-wrap break-words">{f.shown || <span className="text-soft">Your post shows up here.</span>}{f.hidden && <span className="text-soft"> …more</span>}</p>
+        {f.hidden && <p dir="auto" className="mt-3 whitespace-pre-wrap break-words border-t border-dashed pt-3 text-soft">{body.trim().slice(f.shown.length).trimStart()}</p>}
       </div>
       <p className="hint mt-2">{f.hidden ? "Readers see the part above the dashed line first. The exact cut depends on their screen." : "Short enough to show in full."}</p>
     </div>

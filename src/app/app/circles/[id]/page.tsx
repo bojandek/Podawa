@@ -25,7 +25,7 @@ export default async function Circle({ params }: { params: Promise<{ id: string 
               <article key={d.id} className="card p-4 sm:p-6">
                 <h2 className="text-lg font-semibold">{own ? "Your draft" : `Draft by ${d.author_name}`}</h2>
                 {d.question && <p className="mt-1"><span className="pen">{d.question}</span></p>}
-                <p className="mt-4 max-w-prose whitespace-pre-wrap break-words">{d.body}</p>
+                <p dir="auto" className="mt-4 max-w-prose whitespace-pre-wrap break-words">{d.body}</p>
                 {d.feedback.length > 0 && <ul className="mt-5 divide-y border-t">{d.feedback.map((f) => <li key={f.user_id} className="py-3"><p className="flex items-center gap-2 text-sm font-semibold">{f.would_read ? <ThumbsUp size={16} className="text-leaf" aria-hidden /> : <ThumbsDown size={16} className="text-amber" aria-hidden />}{f.name} {f.would_read ? "would keep reading" : "would scroll past"}</p><p className="mt-1 whitespace-pre-wrap">{f.body}</p></li>)}</ul>}
                 <div className="mt-5 border-t pt-4">
                   {own ? (

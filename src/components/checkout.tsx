@@ -24,7 +24,7 @@ export function PaddleCheckout({ token, done }: { token: string; done: string })
         set("open");
       }} />
       <p role="status" className="mt-4 text-soft">
-        {state === "failed" ? "The payment window was blocked. Turn off your ad blocker for this page and reload it." : state === "open" ? "Payment opens in a window on this page. Paddle handles the card, VAT and the invoice. Reload the page if you closed it." : "Opening the payment window…"}
+        {state === "failed" ? "The payment window was blocked. Turn off your ad blocker for this page and reload it." : state === "open" ? "Payment opens in a window on this page. Paddle handles the card, tax and the invoice. Reload the page if you closed it." : "Opening the payment window…"}
       </p>
     </>
   );

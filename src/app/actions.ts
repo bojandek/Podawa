@@ -198,7 +198,7 @@ export async function updateAuthor(f: FormData) {
     return { ok: "Saved." };
   });
 }
-export async function addAuthor(f: FormData) { return act(async () => { await A.addAuthor(await requireCtx(), s(f, "name")); return { ok: "Author added." }; }); }
+export async function addAuthor(f: FormData) { return act(async () => { await A.addAuthor(await requireCtx(), s(f, "name"), s(f, "timezone")); return { ok: "Author added." }; }); }
 export async function removeAuthor(f: FormData) { return act(async () => A.removeAuthor(await requireCtx(), s(f, "id"))); }
 export async function updateWorkspace(f: FormData) {
   return act(async () => { await A.updateWorkspace(await requireCtx(), s(f, "name"), s(f, "policy")); return { ok: "Saved." }; });

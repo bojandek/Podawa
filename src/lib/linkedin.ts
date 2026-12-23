@@ -6,7 +6,8 @@ const API = process.env.LINKEDIN_API_BASE ?? "https://api.linkedin.com";
 const SCOPES = "openid profile w_member_social";
 
 export const linkedinReady = () => Boolean(process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET);
-export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+/** Render tells the app its address, so APP_URL is needed only for a domain of your own. */
+export const appUrl = () => (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3000").replace(/\/$/, "");
 const redirectUri = () => `${appUrl()}/api/linkedin/callback`;
 
 export function authorizeUrl(state: string) {
@@ -37,7 +38,7 @@ export async function connectAuthor(authorId: string, code: string) {
 export function toLittleText(text: string) {
   const esc = (s: string) => s.replace(/[\\|{}@[\]()<>#*_~]/g, "\\$&");
   let out = "", last = 0;
-  for (const m of text.matchAll(/(?<![\p{L}\p{N}_&#])#([\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*)/gu)) {
+  for (const m of text.matchAll(/(?<![\p{L}\p{M}\p{N}_&#])#([\p{L}\p{M}\p{N}_]*\p{L}[\p{L}\p{M}\p{N}_]*)/gu)) {
     out += `${esc(text.slice(last, m.index))}{hashtag|\\#|${esc(m[1]!)}}`;
     last = m.index + m[0].length;
   }

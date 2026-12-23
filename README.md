@@ -26,14 +26,23 @@ Copy `.env.example` to `.env.local` to switch on:
 
 Without an email key, `npm run dev` prints emails in the terminal, and a production server hides the features that need them. Without LinkedIn keys, a due post shows up under Today with the text ready to copy.
 
-## Production
+## Put it online
 
-```bash
-npm run build && npm start   # web
-npm run worker               # publishes due posts and sends waiting emails; needs DATABASE_URL and the same settings as the web server
-```
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/bojandek/Podawa)
 
-Tables are created at first start. The worker can run in several copies: each post is claimed once. `/api/health` answers 200 while the web server reaches its database.
+`render.yaml` creates one web server and one PostgreSQL database on [Render](https://render.com), makes `APP_SECRET`, and connects the two. It asks for the OpenRouter key once. Add the other settings from `.env.example` later under Environment.
+
+After the first deploy, register these addresses, with your own domain once you have one:
+
+| Where | Address |
+| --- | --- |
+| LinkedIn app, redirect URL | `{APP_URL}/api/linkedin/callback` |
+| Paddle, default payment link | `{APP_URL}/checkout` |
+| Paddle, webhook | `{APP_URL}/api/paddle/webhook` |
+
+Any other host that runs Node all the time and has PostgreSQL works too: `npm ci && npm run build`, then `npm start` with `APP_URL`, `APP_SECRET` and `DATABASE_URL`. A host that puts the app to sleep is no good, because posts would not go out on time.
+
+Tables are created at first start. The web server publishes due posts and sends email. When traffic grows, run more copies, or set `PUBLISHER=worker` and run `npm run worker` as its own process: each post is claimed once. `/api/health` answers 200 while the server reaches its database.
 
 ## Checks
 

@@ -44,7 +44,7 @@ export async function register(input: { name: string; email: string; password: s
     const [ws] = await t.q<{ id: string }>("insert into workspaces (name) values ($1) returning id", [`${name}'s desk`]);
     await t.q("insert into memberships (workspace_id, user_id, role) values ($1,$2,'owner')", [ws!.id, user.id]);
     await t.q("insert into authors (workspace_id, name, timezone) values ($1,$2,$3)",
-      [ws!.id, name, validZone(input.timezone) ? input.timezone : "Europe/Sarajevo"]);
+      [ws!.id, name, validZone(input.timezone) ? input.timezone : "UTC"]);
     return user.id;
   });
   await sendVerification(id);
@@ -162,7 +162,7 @@ export async function changeEmail(ctx: Ctx, emailRaw: string, password: string) 
   await sendVerification(ctx.user.id);
   if (verified) await sendMail({
     to: ctx.user.email, subject: "Your Odziv email was changed", label: "Open Odziv", path: "/login",
-    body: `Your account now uses ${email}. If you did not do this, reply to this email.`,
+    body: `Your account now uses ${email}. If you did not do this, choose a new password right away${process.env.CONTACT_EMAIL ? ` and write to ${process.env.CONTACT_EMAIL}` : ""}.`,
   });
 }
 
@@ -176,6 +176,24 @@ export async function changePassword(ctx: Ctx, current: string, next: string) {
     await t.q("delete from sessions where user_id = $1", [ctx.user.id]);
     await t.q("delete from email_tokens where user_id = $1 and kind = 'reset'", [ctx.user.id]);
   });
+}
+
+/** Everything the person and the workspaces they own have stored here, without passwords or tokens. */
+export async function exportData(ctx: Ctx) {
+  const db = await getDb(), id = ctx.user.id;
+  const own = "workspace_id in (select workspace_id from memberships where user_id = $1 and role = 'owner')";
+  const [account, workspaces, authors, posts, ideas, circles, shared, feedback] = await Promise.all([
+    db.q("select email, name, created_at, email_verified_at, notify from users where id = $1", [id]),
+    db.q("select w.id, w.name, w.plan, w.billing_status, w.created_at, m.role from memberships m join workspaces w on w.id = m.workspace_id where m.user_id = $1", [id]),
+    db.q(`select id, workspace_id, name, headline, timezone, voice, linkedin_sub, linkedin_expires_at, created_at from authors where ${own}`, [id]),
+    db.q(`select p.id, p.workspace_id, p.author_id, p.body, p.topic, p.status, p.ai_assisted, p.review_note, p.scheduled_at, p.published_at, p.url, p.created_at, p.updated_at,
+        m.impressions, m.reactions, m.comments, m.reposts from posts p left join metrics m on m.post_id = p.id where p.${own} order by p.created_at`, [id]),
+    db.q(`select workspace_id, title, topic, created_at from ideas where ${own}`, [id]),
+    db.q("select c.name, c.about, m.joined_at from circle_members m join circles c on c.id = m.circle_id where m.user_id = $1", [id]),
+    db.q("select body, question, reading_url, shared_at from circle_drafts where shared_by = $1", [id]),
+    db.q("select would_read, body, created_at from feedback where user_id = $1", [id]),
+  ]);
+  return { exported_at: new Date(), account: account[0], workspaces, authors, posts, ideas, circles, shared_drafts: shared, feedback_given: feedback };
 }
 
 export async function deleteAccount(ctx: Ctx, password: string) {
@@ -290,7 +308,7 @@ export async function getAuthor(ctx: Ctx, id: string) {
   return a;
 }
 
-export async function addAuthor(ctx: Ctx, name: string) {
+export async function addAuthor(ctx: Ctx, name: string, timezone = "") {
   mustOwn(ctx);
   if (!name.trim()) throw new UserError("Enter the author's name.");
   const max = plans[ctx.workspace.plan].authors;
@@ -298,7 +316,7 @@ export async function addAuthor(ctx: Ctx, name: string) {
     await t.q("select 1 from workspaces where id = $1 for update", [ctx.workspace.id]);
     const [{ n } = { n: 0 }] = await t.q<{ n: number }>("select count(*)::int n from authors where workspace_id = $1", [ctx.workspace.id]);
     if (n >= max) throw new UserError(`Your plan includes ${max} ${max === 1 ? "author" : "authors"}. Upgrade to add more.`);
-    await t.q("insert into authors (workspace_id, name) values ($1,$2)", [ctx.workspace.id, name.trim().slice(0, 80)]);
+    await t.q("insert into authors (workspace_id, name, timezone) values ($1,$2,$3)", [ctx.workspace.id, name.trim().slice(0, 80), timezone && validZone(timezone) ? timezone : "UTC"]);
   });
 }
 

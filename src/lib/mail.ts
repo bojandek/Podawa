@@ -45,7 +45,7 @@ async function deliver(m: Row): Promise<string> {
       method: "POST",
       // The key makes a repeat after a lost answer harmless.
       headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json", "idempotency-key": m.id },
-      body: JSON.stringify({ from: process.env.MAIL_FROM, to: m.to_email, subject: m.subject, text, html: html(m) }),
+      body: JSON.stringify({ from: process.env.MAIL_FROM, to: m.to_email, subject: m.subject, text, html: html(m), reply_to: process.env.CONTACT_EMAIL || undefined }),
       signal: AbortSignal.timeout(15_000),
     });
     if (res.ok) return "sent";

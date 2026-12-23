@@ -188,4 +188,5 @@ alter table workspaces
   add column billing_updated_at timestamptz;
 `,
   },
+  { id: "0004_no_home_region", sql: "alter table authors alter column timezone set default 'UTC';" },
 ];
