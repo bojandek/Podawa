@@ -3,6 +3,7 @@ import { coach } from "./coach";
 import { cleanLinkedInUrl, type ImportRow } from "./csv";
 import { getDb, type Db } from "./db";
 import { UserError } from "./errors";
+import { notify } from "./notify";
 import { plans } from "./plans";
 import type { Ctx, Post } from "./types";
 
@@ -72,8 +73,9 @@ export async function requestReview(ctx: Ctx, id: string, version: number) {
   const p = await getPost(ctx, id);
   mustBeReady(p.body);
   const done = await (await getDb()).q(
-    "update posts set status = 'in_review', review_note = '', updated_at = now() where id = $1 and version = $2 and status in ('draft','failed') returning id", [p.id, version]);
+    "update posts set status = 'in_review', review_by = $3, review_note = '', updated_at = now() where id = $1 and version = $2 and status in ('draft','failed') returning id", [p.id, version, ctx.user.id]);
   if (!done.length) throw new UserError("This post changed in the meantime. Reload and try again.");
+  await notify("review", { ...p, workspace: ctx.workspace, by: ctx.user });
 }
 
 export async function approve(ctx: Ctx, id: string, version: number) {
@@ -85,6 +87,7 @@ export async function approve(ctx: Ctx, id: string, version: number) {
     `update posts set status = 'approved', approved_version = version, approved_by = $3, review_note = '', updated_at = now()
      where id = $1 and version = $2 and status in ('draft','in_review','failed') returning id`, [p.id, version, ctx.user.id]);
   if (!done.length) throw new UserError("The text changed after you opened it. Reload and read it again before approving.");
+  if (p.status === "in_review") await notify("approved", { ...p, workspace: ctx.workspace, by: ctx.user });
 }
 
 export async function askForChanges(ctx: Ctx, id: string, note: string) {
@@ -95,6 +98,7 @@ export async function askForChanges(ctx: Ctx, id: string, note: string) {
     "update posts set status = 'draft', approved_version = null, approved_by = null, review_note = $2, updated_at = now() where id = $1 and status in ('in_review','approved') returning id",
     [p.id, note.trim().slice(0, 1000)]);
   if (!done.length) throw new UserError("This post is not waiting for approval any more.");
+  await notify("changes", { ...p, workspace: ctx.workspace, by: ctx.user, note: note.trim().slice(0, 1000) });
 }
 
 export async function schedule(ctx: Ctx, id: string, at: Date, now = new Date()) {
@@ -106,6 +110,9 @@ export async function schedule(ctx: Ctx, id: string, at: Date, now = new Date())
     await t.q("select 1 from workspaces where id = $1 for update", [ctx.workspace.id]);
     const p = await getPost(ctx, id, t, true);
     if (!["approved", "scheduled"].includes(p.status) || p.approved_version !== p.version) throw new UserError("Approve this version before scheduling it.");
+    // After a downgrade the extra authors stay, but only the ones the plan covers can post.
+    const covered = await t.q<{ id: string }>("select id from authors where workspace_id = $1 order by created_at, id limit $2", [ctx.workspace.id, plans[ctx.workspace.plan].authors]);
+    if (!covered.some((a) => a.id === p.author_id)) throw new UserError(`Your plan covers ${covered.length} ${covered.length === 1 ? "author" : "authors"}, and ${p.author_name} is not one of them. Upgrade to schedule this post.`);
     if (Number.isFinite(max)) {
       const [{ n } = { n: 0 }] = await t.q<{ n: number }>(
         `select count(*)::int n from posts where workspace_id = $1 and id <> $2 and source = 'app'
@@ -113,7 +120,7 @@ export async function schedule(ctx: Ctx, id: string, at: Date, now = new Date())
          and date_trunc('month', scheduled_at) = date_trunc('month', $3::timestamptz)`, [ctx.workspace.id, p.id, at]);
       if (n >= max) throw new UserError(`Your plan includes ${max} scheduled posts a month. Upgrade to schedule more.`);
     }
-    await t.q("update posts set status = 'scheduled', scheduled_at = $2, last_error = null, updated_at = now() where id = $1", [p.id, at]);
+    await t.q("update posts set status = 'scheduled', scheduled_at = $2, scheduled_by = $3, last_error = null, updated_at = now() where id = $1", [p.id, at, ctx.user.id]);
   });
 }
 

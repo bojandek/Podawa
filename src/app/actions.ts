@@ -1,12 +1,15 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { after } from "next/server";
 import * as A from "@/lib/accounts";
 import * as AI from "@/lib/ai";
+import * as B from "@/lib/billing";
 import * as C from "@/lib/circles";
 import { readMetricsCsv } from "@/lib/csv";
 import { UserError } from "@/lib/errors";
 import { appUrl } from "@/lib/linkedin";
+import { isPaid } from "@/lib/plans";
 import * as P from "@/lib/posts";
 import { tick } from "@/lib/publisher";
 import { chooseWorkspace, currentCtx, endSession, requireCtx, startSession } from "@/lib/session";
@@ -40,11 +43,25 @@ export async function signup(f: FormData) {
     const invite = s(f, "invite");
     if (invite && !(await A.readInvite(invite))) throw new UserError("This invite has expired or was already used. Ask for a new one.");
     await finishEntry(await A.register({ name: s(f, "name"), email: s(f, "email"), password: s(f, "password"), timezone: s(f, "timezone") }), invite);
-    redirect("/app");
+    redirect(isPaid(s(f, "plan")) ? "/app/settings#plan" : "/app");
   });
 }
 export async function login(f: FormData) {
   return act(async () => { await finishEntry(await A.login(s(f, "email"), s(f, "password")), s(f, "invite")); redirect("/app"); });
+}
+export async function forgotPassword(f: FormData) {
+  return act(async () => {
+    const email = s(f, "email");
+    // Runs after the answer, so neither the words nor the time taken show whether the account exists.
+    after(() => A.requestReset(email).catch((e) => console.error("[reset]", e)));
+    return { ok: "If there is an account with that email, the link is on its way. It works for one hour." };
+  });
+}
+export async function resetPassword(f: FormData) {
+  return act(async () => { await startSession(await A.resetPassword(s(f, "token"), s(f, "password"))); redirect("/app"); });
+}
+export async function verifyEmail(f: FormData) {
+  return act(async () => { await A.verifyEmail(s(f, "token")); redirect("/app/settings?email=confirmed"); });
 }
 export async function logout() { await endSession(); redirect("/"); }
 export async function acceptInvite(f: FormData) {
@@ -62,6 +79,7 @@ export async function newPost(f: FormData) {
   return act(async () => {
     const ctx = await requireCtx();
     const id = await P.createPost(ctx, s(f, "author") || (await A.listAuthors(ctx))[0]?.id || "", s(f, "body"), s(f, "topic"));
+    if (s(f, "idea")) await P.deleteIdea(ctx, s(f, "idea"));
     redirect(`/app/write/${id}`);
   });
 }
@@ -181,6 +199,7 @@ export async function updateAuthor(f: FormData) {
   });
 }
 export async function addAuthor(f: FormData) { return act(async () => { await A.addAuthor(await requireCtx(), s(f, "name")); return { ok: "Author added." }; }); }
+export async function removeAuthor(f: FormData) { return act(async () => A.removeAuthor(await requireCtx(), s(f, "id"))); }
 export async function updateWorkspace(f: FormData) {
   return act(async () => { await A.updateWorkspace(await requireCtx(), s(f, "name"), s(f, "policy")); return { ok: "Saved." }; });
 }
@@ -188,3 +207,35 @@ export async function createInvite(f: FormData) {
   return act(async () => ({ data: `${appUrl()}/invite/${await A.createInvite(await requireCtx(), s(f, "role"))}` }));
 }
 export async function removeMember(f: FormData) { return act(async () => A.removeMember(await requireCtx(), s(f, "user"))); }
+
+// The person's own account
+export async function updateProfile(f: FormData) {
+  return act(async () => { await A.updateProfile(await requireCtx(), s(f, "name"), s(f, "notify") === "on"); return { ok: "Saved." }; });
+}
+export async function resendVerification() {
+  return act(async () => { await A.sendVerification((await requireCtx()).user.id); return { ok: "Sent. Check your inbox." }; });
+}
+export async function changeEmail(f: FormData) {
+  return act(async () => { await A.changeEmail(await requireCtx(), s(f, "email"), s(f, "password")); return { ok: "Changed. Use the new address to log in." }; });
+}
+export async function changePassword(f: FormData) {
+  return act(async () => {
+    const ctx = await requireCtx();
+    await A.changePassword(ctx, s(f, "current"), s(f, "next"));
+    await startSession(ctx.user.id);
+    return { ok: "Changed. Other devices are logged out." };
+  });
+}
+export async function deleteAccount(f: FormData) {
+  return act(async () => { await A.deleteAccount(await requireCtx(), s(f, "password")); await endSession(); redirect("/"); });
+}
+
+// Paid plans
+export async function choosePlan(f: FormData) { return act(async () => redirect(await B.startCheckout(await requireCtx(), s(f, "plan")))); }
+export async function finishCheckout() { return act(async () => ({ data: await B.finishCheckout(await requireCtx()) })); }
+export async function changePlan(f: FormData) {
+  return act(async () => { await B.changePlan(await requireCtx(), s(f, "plan")); return { ok: "Your plan is changed." }; });
+}
+export async function cancelPlan() { return act(async () => B.cancelPlan(await requireCtx())); }
+export async function keepPlan() { return act(async () => B.keepPlan(await requireCtx())); }
+export async function openPortal() { return act(async () => redirect(await B.portalUrl(await requireCtx()))); }

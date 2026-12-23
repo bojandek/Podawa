@@ -149,4 +149,43 @@ create table feedback (
   },
   // Which model answered, to see how often the backups step in.
   { id: "0002_ai_model", sql: "alter table ai_usage add column model text;" },
+  {
+    id: "0003_mail_and_billing",
+    sql: `
+alter table users add column email_verified_at timestamptz, add column notify boolean not null default true;
+create table email_tokens (
+  token_hash text primary key,
+  user_id uuid not null references users on delete cascade,
+  kind text not null check (kind in ('verify','reset')),
+  email text not null,
+  expires_at timestamptz not null
+);
+create index on email_tokens (user_id);
+-- A row lives only until the message is accepted, because it can hold a reset link.
+create table outbox (
+  id uuid primary key default gen_random_uuid(),
+  to_email text not null,
+  subject text not null,
+  body text not null,
+  link_label text not null,
+  link text not null,
+  attempts int not null default 0,
+  next_at timestamptz not null default now()
+);
+create index on outbox (next_at);
+
+alter table posts
+  add column review_by uuid references users on delete set null,
+  add column scheduled_by uuid references users on delete set null;
+
+alter table workspaces
+  add column paddle_customer_id text,
+  add column paddle_subscription_id text unique,
+  add column paddle_transaction_id text,
+  add column billing_status text,
+  add column billing_period_end timestamptz,
+  add column billing_ends_at timestamptz,
+  add column billing_updated_at timestamptz;
+`,
+  },
 ];

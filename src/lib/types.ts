@@ -17,7 +17,7 @@ export interface Author {
 export interface Post {
   id: string; workspace_id: string; author_id: string; author_name: string; author_headline: string; timezone: string;
   body: string; topic: string; status: Status; source: "app" | "import"; ai_assisted: boolean; version: number;
-  approved_version: number | null; review_note: string; scheduled_at: Date | null; published_at: Date | null;
+  approved_version: number | null; review_note: string; review_by: string | null; scheduled_by: string | null; scheduled_at: Date | null; published_at: Date | null;
   url: string | null; last_error: string | null; updated_at: Date;
   impressions: number | null; reactions: number | null; comments: number | null; reposts: number | null;
 }

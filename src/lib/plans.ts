@@ -1,4 +1,6 @@
 export type PlanId = "free" | "solo" | "pro" | "agency";
+export type PaidPlan = Exclude<PlanId, "free">;
+export const isPaid = (p: string): p is PaidPlan => p === "solo" || p === "pro" || p === "agency";
 
 export interface Plan {
   id: PlanId;

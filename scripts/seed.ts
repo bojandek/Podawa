@@ -4,6 +4,8 @@ import * as C from "../src/lib/circles";
 import { getDb } from "../src/lib/db";
 import * as P from "../src/lib/posts";
 
+// The demo addresses are made up, so nothing may be sent to them.
+delete process.env.RESEND_API_KEY;
 const db = await getDb();
 if ((await db.q("select 1 from users limit 1")).length) {
   console.error("The database already has users, so nothing was changed.");
@@ -15,6 +17,7 @@ const enter = async (name: string, email: string) => {
 };
 const me = await enter("Mira Demo", "demo@odziv.test");
 const friend = await enter("Tarik Demo", "friend@odziv.test");
+await db.q("update users set email_verified_at = now()");
 await db.q("update workspaces set plan = 'pro' where id = $1", [me.workspace.id]);
 me.workspace.plan = "pro";
 const [author] = await A.listAuthors(me);

@@ -2,17 +2,19 @@ import Link from "next/link";
 import { addIdea, aiIdeas, deleteIdea, newPost } from "@/app/actions";
 import { ActionForm } from "@/components/form";
 import { Empty, firstLine, Head } from "@/components/ui";
-import { listAuthors } from "@/lib/accounts";
+import { getAccount, listAuthors } from "@/lib/accounts";
 import { aiReady } from "@/lib/ai";
+import { getBilling } from "@/lib/billing";
 import { listCircles } from "@/lib/circles";
 import { linkedinReady } from "@/lib/linkedin";
+import { mailReady } from "@/lib/mail";
 import { listIdeas, listPosts, mayApprove } from "@/lib/posts";
 import { requireCtx } from "@/lib/session";
 import { pretty } from "@/lib/time";
 
 export default async function Today() {
   const ctx = await requireCtx();
-  const [posts, ideas, circles, authors] = await Promise.all([listPosts(ctx), listIdeas(ctx), listCircles(ctx), listAuthors(ctx)]);
+  const [posts, ideas, circles, authors, account, billing] = await Promise.all([listPosts(ctx), listIdeas(ctx), listCircles(ctx), listAuthors(ctx), getAccount(ctx), getBilling(ctx)]);
   const edit = ctx.role !== "client";
   const soon = Date.now() + 7 * 86_400_000;
   const todo: { key: string; href: string; what: string; why: string }[] = [
@@ -22,12 +24,14 @@ export default async function Today() {
     ...posts.filter((p) => p.status === "draft" && p.review_note).map((p) => ({ key: p.id, href: `/app/write/${p.id}`, what: `Rework “${firstLine(p.body)}”`, why: p.review_note })),
     ...circles.filter((c) => c.waiting).map((c) => ({ key: c.id, href: `/app/circles/${c.id}`, what: `${c.waiting} ${c.waiting === 1 ? "draft" : "drafts"} to read in ${c.name}`, why: "Only if you have something useful to say." })),
     ...(linkedinReady() && edit ? authors.filter((a) => a.linkedin_sub && (!a.linkedin_expires_at || a.linkedin_expires_at.getTime() < soon)) : []).map((a) => ({ key: a.id, href: "/app/settings", what: `Reconnect LinkedIn for ${a.name}`, why: "The connection lasts 60 days and is about to end." })),
+    ...(billing.status === "past_due" && ctx.role === "owner" ? [{ key: "billing", href: "/app/settings#plan", what: "Update your card", why: "The last payment failed. Your plan stays on while we try again." }] : []),
+    ...(mailReady() && !account.verified ? [{ key: "email", href: "/app/settings#account", what: "Confirm your email", why: "Then we can tell you when a post needs approval or is due." }] : []),
   ];
   const next = posts.filter((p) => p.status === "scheduled").sort((a, b) => a.scheduled_at!.getTime() - b.scheduled_at!.getTime()).slice(0, 5);
   return (
     <>
       <Head title={`Hello, ${ctx.user.name.split(" ")[0]}`}>{edit && <ActionForm action={newPost} submit="New post" busy="Opening" />}</Head>
-      {!posts.length && !todo.length ? (
+      {!posts.length && todo.every((t) => t.key === "email") ? (
         <Empty title="Start with something that happened this week">
           <p>A question a client asked, a mistake that cost you a day, a decision you changed your mind about. Two sentences are enough to begin.</p>
           {edit && <ActionForm action={newPost} submit="Write the first draft" busy="Opening" />}
@@ -53,7 +57,7 @@ export default async function Today() {
           <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
             <p className="min-w-52 grow basis-1/2">{i.title}{i.topic && <span className="chip ml-2 bg-mint text-leaf">{i.topic}</span>}</p>
             {edit && <div className="flex gap-1">
-              <ActionForm action={newPost} submit="Write it" button="btn btn-quiet" busy="Opening"><input type="hidden" name="body" value={i.title} /><input type="hidden" name="topic" value={i.topic} /></ActionForm>
+              <ActionForm action={newPost} submit="Write it" button="btn btn-quiet" busy="Opening"><input type="hidden" name="idea" value={i.id} /><input type="hidden" name="body" value={i.title} /><input type="hidden" name="topic" value={i.topic} /></ActionForm>
               <ActionForm action={deleteIdea} submit="Remove" button="btn btn-quiet text-soft" busy="Removing"><input type="hidden" name="id" value={i.id} /></ActionForm>
             </div>}
           </li>))}</ul>}

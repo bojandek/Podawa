@@ -1,21 +1,43 @@
 import { hashPassword, hashToken, newToken, verifyPassword } from "./crypto";
 import { getDb } from "./db";
 import { UserError } from "./errors";
+import { sendMail } from "./mail";
 import { plans, type PlanId } from "./plans";
 import { validZone } from "./time";
 import type { Author, Ctx, Role, Voice } from "./types";
 
 const SESSION_DAYS = 30;
 
+function cleanEmail(raw: string) {
+  const email = raw.trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Enter a valid email address.");
+  return email;
+}
+function checkPassword(pw: string) {
+  if (pw.length < 10) throw new UserError("Use at least 10 characters for the password.");
+  if (pw.length > 200) throw new UserError("Use at most 200 characters for the password.");
+}
+
+/** Counts one attempt and says whether the key is still within its limit for the last 15 minutes. */
+async function attempt(key: string, max: number) {
+  const db = await getDb();
+  await db.q("delete from login_attempts where at < now() - interval '15 minutes'");
+  const [{ n } = { n: 0 }] = await db.q<{ n: number }>("select count(*)::int n from login_attempts where key = $1", [key]);
+  if (n >= max) return false;
+  await db.q("insert into login_attempts (key) values ($1)", [key]);
+  return true;
+}
+const forget = async (key: string) => (await getDb()).q("delete from login_attempts where key = $1", [key]);
+const TOO_MANY = "Too many attempts. Try again in 15 minutes.";
+
 export async function register(input: { name: string; email: string; password: string; timezone: string }) {
-  const email = input.email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Enter a valid email address.");
-  if (input.password.length < 10) throw new UserError("Use at least 10 characters for the password.");
+  const email = cleanEmail(input.email);
+  checkPassword(input.password);
   const name = input.name.trim().slice(0, 80);
   if (!name) throw new UserError("Enter your name.");
   const hash = await hashPassword(input.password);
   const db = await getDb();
-  return db.tx(async (t) => {
+  const id = await db.tx(async (t) => {
     const [user] = await t.q<{ id: string }>(
       "insert into users (email, name, password_hash) values ($1,$2,$3) on conflict (email) do nothing returning id", [email, name, hash]);
     if (!user) throw new UserError("There is already an account with this email. Log in instead.");
@@ -25,6 +47,8 @@ export async function register(input: { name: string; email: string; password: s
       [ws!.id, name, validZone(input.timezone) ? input.timezone : "Europe/Sarajevo"]);
     return user.id;
   });
+  await sendVerification(id);
+  return id;
 }
 
 // Compared against when the email is unknown, so both paths take the same time.
@@ -32,16 +56,144 @@ const decoy = hashPassword("no such user");
 
 export async function login(emailRaw: string, password: string) {
   const email = emailRaw.trim().toLowerCase();
+  if (!(await attempt(email, 8))) throw new UserError(TOO_MANY);
   const db = await getDb();
-  await db.q("delete from login_attempts where at < now() - interval '15 minutes'");
-  const [{ n } = { n: 0 }] = await db.q<{ n: number }>("select count(*)::int n from login_attempts where key = $1", [email]);
-  if (n >= 8) throw new UserError("Too many attempts. Try again in 15 minutes.");
-  await db.q("insert into login_attempts (key) values ($1)", [email]);
   const [u] = await db.q<{ id: string; password_hash: string }>("select id, password_hash from users where email = $1", [email]);
   const ok = await verifyPassword(password, u?.password_hash ?? (await decoy));
   if (!u || !ok) throw new UserError("That email and password do not match.");
-  await db.q("delete from login_attempts where key = $1", [email]);
+  await forget(email);
   return u.id;
+}
+
+// Links sent by email
+async function newLink(userId: string, email: string, kind: "verify" | "reset", hours: number) {
+  const token = newToken();
+  const db = await getDb();
+  await db.q("delete from email_tokens where expires_at < now()");
+  await db.q("insert into email_tokens (token_hash, user_id, kind, email, expires_at) values ($1,$2,$3,$4, now() + make_interval(hours => $5))",
+    [hashToken(token), userId, kind, email, hours]);
+  return `/${kind}/${token}`;
+}
+
+export async function sendVerification(userId: string) {
+  const [u] = await (await getDb()).q<{ email: string }>("select email from users where id = $1 and email_verified_at is null", [userId]);
+  if (!u) return;
+  if (!(await attempt(`verify:${userId}`, 3))) throw new UserError("We sent a few already. Check your spam folder, or try again in 15 minutes.");
+  await sendMail({
+    to: u.email, subject: "Confirm your email for Odziv", label: "Confirm this address", path: await newLink(userId, u.email, "verify", 7 * 24),
+    body: "Press the button so we can tell you when a post needs approval or is due.\n\nIf you did not create an account, ignore this email.",
+  });
+}
+
+export async function readEmailToken(token: string, kind: "verify" | "reset") {
+  const [r] = await (await getDb()).q<{ email: string }>(
+    `select u.email from email_tokens e join users u on u.id = e.user_id and u.email = e.email
+     where e.token_hash = $1 and e.kind = $2 and e.expires_at > now()`, [hashToken(token), kind]);
+  return r?.email ?? null;
+}
+
+export async function verifyEmail(token: string) {
+  const [r] = await (await getDb()).q(
+    `with used as (delete from email_tokens where token_hash = $1 and kind = 'verify' and expires_at > now() returning user_id, email)
+     update users u set email_verified_at = coalesce(email_verified_at, now()) from used where u.id = used.user_id and u.email = used.email returning u.id`, [hashToken(token)]);
+  if (!r) throw new UserError("This link has expired or was already used. Ask for a new one in Settings.");
+}
+
+/** Says nothing about whether the account exists. The caller shows the same answer either way. */
+export async function requestReset(emailRaw: string) {
+  const email = emailRaw.trim().toLowerCase();
+  if (!(await attempt(`reset:${email}`, 3))) return;
+  const [u] = await (await getDb()).q<{ id: string }>("select id from users where email = $1", [email]);
+  if (!u) return;
+  await sendMail({
+    to: email, subject: "Choose a new password for Odziv", label: "Choose a new password", path: await newLink(u.id, email, "reset", 1),
+    body: "Someone asked for a new password for this account. The link works once, for one hour.\n\nIf it was not you, ignore this email and your password stays the same.",
+  });
+}
+
+export async function resetPassword(token: string, password: string) {
+  checkPassword(password);
+  const hash = await hashPassword(password);
+  const db = await getDb();
+  return db.tx(async (t) => {
+    const [r] = await t.q<{ id: string; email: string }>(
+      `with used as (delete from email_tokens where token_hash = $1 and kind = 'reset' and expires_at > now() returning user_id, email)
+       update users u set password_hash = $2, email_verified_at = coalesce(email_verified_at, now())
+       from used where u.id = used.user_id and u.email = used.email returning u.id, u.email`, [hashToken(token), hash]);
+    if (!r) throw new UserError("This link has expired or was already used. Ask for a new one.");
+    // Whoever knew the old password, or holds another link, is out.
+    await t.q("delete from sessions where user_id = $1", [r.id]);
+    await t.q("delete from email_tokens where user_id = $1", [r.id]);
+    await t.q("delete from login_attempts where key = $1", [r.email]);
+    return r.id;
+  });
+}
+
+// The person's own account
+export async function getAccount(ctx: Ctx) {
+  const [u] = await (await getDb()).q<{ verified: boolean; notify: boolean }>("select email_verified_at is not null verified, notify from users where id = $1", [ctx.user.id]);
+  return u ?? { verified: false, notify: true };
+}
+
+async function confirmPassword(ctx: Ctx, password: string) {
+  const key = `confirm:${ctx.user.id}`;
+  if (!(await attempt(key, 8))) throw new UserError(TOO_MANY);
+  const [u] = await (await getDb()).q<{ password_hash: string }>("select password_hash from users where id = $1", [ctx.user.id]);
+  if (!u || !(await verifyPassword(password, u.password_hash))) throw new UserError("That is not your current password.");
+  await forget(key);
+}
+
+export async function updateProfile(ctx: Ctx, name: string, notify: boolean) {
+  if (!name.trim()) throw new UserError("Enter your name.");
+  await (await getDb()).q("update users set name = $2, notify = $3 where id = $1", [ctx.user.id, name.trim().slice(0, 80), notify]);
+}
+
+export async function changeEmail(ctx: Ctx, emailRaw: string, password: string) {
+  const email = cleanEmail(emailRaw);
+  if (email === ctx.user.email) throw new UserError("That is already your email.");
+  await confirmPassword(ctx, password);
+  const { verified } = await getAccount(ctx);
+  await (await getDb()).tx(async (t) => {
+    if ((await t.q("select 1 from users where email = $1", [email])).length) throw new UserError("Another account already uses that email.");
+    await t.q("update users set email = $2, email_verified_at = null where id = $1", [ctx.user.id, email]);
+    await t.q("delete from email_tokens where user_id = $1", [ctx.user.id]);
+  });
+  await forget(`verify:${ctx.user.id}`);
+  await sendVerification(ctx.user.id);
+  if (verified) await sendMail({
+    to: ctx.user.email, subject: "Your Odziv email was changed", label: "Open Odziv", path: "/login",
+    body: `Your account now uses ${email}. If you did not do this, reply to this email.`,
+  });
+}
+
+/** Ends every session. The caller opens a fresh one for the person who made the change. */
+export async function changePassword(ctx: Ctx, current: string, next: string) {
+  checkPassword(next);
+  await confirmPassword(ctx, current);
+  const hash = await hashPassword(next);
+  await (await getDb()).tx(async (t) => {
+    await t.q("update users set password_hash = $2 where id = $1", [ctx.user.id, hash]);
+    await t.q("delete from sessions where user_id = $1", [ctx.user.id]);
+    await t.q("delete from email_tokens where user_id = $1 and kind = 'reset'", [ctx.user.id]);
+  });
+}
+
+export async function deleteAccount(ctx: Ctx, password: string) {
+  await confirmPassword(ctx, password);
+  const id = ctx.user.id;
+  await (await getDb()).tx(async (t) => {
+    const owned = await t.q<{ id: string; paying: boolean }>(
+      `select w.id, w.billing_status in ('active','trialing','past_due') and w.billing_ends_at is null paying
+       from workspaces w join memberships m on m.workspace_id = w.id where m.user_id = $1 and m.role = 'owner' for update of w`, [id]);
+    if (owned.some((w) => w.paying)) throw new UserError("Cancel your paid plan first, so you are not charged again.");
+    // Circles belong to their members, so they pass to the person who has been there longest.
+    await t.q(`update circles c set created_by = n.user_id from (
+        select distinct on (circle_id) circle_id, user_id from circle_members where user_id <> $1 order by circle_id, joined_at) n
+      where n.circle_id = c.id and c.created_by = $1`, [id]);
+    await t.q("delete from workspaces where id = any($1::uuid[])", [owned.map((w) => w.id)]);
+    await t.q("delete from login_attempts where key = $1", [ctx.user.email]);
+    await t.q("delete from users where id = $1", [id]);
+  });
 }
 
 export async function openSession(userId: string) {
@@ -147,6 +299,18 @@ export async function addAuthor(ctx: Ctx, name: string) {
     const [{ n } = { n: 0 }] = await t.q<{ n: number }>("select count(*)::int n from authors where workspace_id = $1", [ctx.workspace.id]);
     if (n >= max) throw new UserError(`Your plan includes ${max} ${max === 1 ? "author" : "authors"}. Upgrade to add more.`);
     await t.q("insert into authors (workspace_id, name) values ($1,$2)", [ctx.workspace.id, name.trim().slice(0, 80)]);
+  });
+}
+
+/** Takes the author's posts and numbers along. */
+export async function removeAuthor(ctx: Ctx, id: string) {
+  mustOwn(ctx);
+  const a = await getAuthor(ctx, id);
+  await (await getDb()).tx(async (t) => {
+    await t.q("select 1 from workspaces where id = $1 for update", [ctx.workspace.id]);
+    if ((await t.q("select 1 from authors where workspace_id = $1", [ctx.workspace.id])).length < 2) throw new UserError("A workspace needs at least one author.");
+    if ((await t.q("select 1 from posts where author_id = $1 and status = 'publishing'", [a.id])).length) throw new UserError("One of their posts is being published right now. Try again in a minute.");
+    await t.q("delete from authors where id = $1", [a.id]);
   });
 }
 
