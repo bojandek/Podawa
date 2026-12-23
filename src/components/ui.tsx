@@ -25,7 +25,7 @@ export const Mark = ({ size = 30, back = "var(--color-paper-pink)" }: { size?: n
   <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden><path d="M11 2h19v25l-6-5H11z" fill={back} /><path d="M2 8h19v17H8l-6 5z" fill="currentColor" /></svg>
 );
 export const Logo = ({ href = "/", back }: { href?: string; back?: string }) => (
-  <Link href={href} className="inline-flex min-h-11 items-center gap-2 font-display text-[1.6rem] font-extrabold leading-none tracking-[-0.03em]"><Mark back={back} />{APP}</Link>
+  <Link href={href} className="inline-flex min-h-11 items-center gap-1.5 font-display text-[1.3rem] sm:gap-2 sm:text-[1.6rem] font-extrabold leading-none tracking-[-0.03em]"><Mark size={26} back={back} />{APP}</Link>
 );
 /** Sign-up, log-in and the other single-purpose pages. */
 export function Slip({ children, stock = "var(--color-paper-pink)" }: { children: React.ReactNode; stock?: string }) {

@@ -9,12 +9,12 @@ export function Site({ children, stock = "bg-paper-pink", top }: { children: Rea
     <>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-lg focus:bg-card focus:p-3">Skip to content</a>
       <div className={stock}>
-        <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 px-4 py-3 sm:px-6 sm:py-4">
+        <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-2 px-4 py-3 sm:gap-x-6 sm:px-6 sm:py-4">
           <Logo back="#fff" />
-          <nav aria-label="Main" className="flex items-center gap-1 sm:gap-2">
+          <nav aria-label="Main" className="flex items-center sm:gap-2">
             {links.map(([h, t]) => <Link key={h} href={h} className="btn btn-quiet max-sm:hidden">{t}</Link>)}
-            <Link href="/login" className="btn btn-quiet">Log in</Link>
-            <Link href="/signup" className="btn btn-main">Start free</Link>
+            <Link href="/login" className="btn btn-quiet max-sm:px-2">Log in</Link>
+            <Link href="/signup" className="btn btn-main max-sm:px-3">Start free</Link>
           </nav>
         </header>
       </div>
