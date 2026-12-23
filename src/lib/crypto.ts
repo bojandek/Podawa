@@ -29,7 +29,7 @@ function key() {
     return k;
   }
   if (process.env.NODE_ENV === "production") throw new Error("APP_SECRET is required in production");
-  return createHash("sha256").update("odziv-development-only").digest();
+  return createHash("sha256").update("pinkdraft-development-only").digest();
 }
 
 export function seal(plain: string) {

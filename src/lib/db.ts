@@ -75,10 +75,10 @@ export async function migrate(db: Db) {
   });
 }
 
-const g = globalThis as { __odzivDb?: Promise<Db> };
+const g = globalThis as { __pinkdraftDb?: Promise<Db> };
 
 export function getDb(): Promise<Db> {
-  g.__odzivDb ??= (async () => {
+  g.__pinkdraftDb ??= (async () => {
     const url = process.env.DATABASE_URL;
     if (!url && process.env.NODE_ENV === "production" && !process.env.EMBEDDED_DB_DIR)
       throw new Error("Set DATABASE_URL. The embedded database lives in a local folder, and hosts wipe that on every deploy.");
@@ -86,13 +86,13 @@ export function getDb(): Promise<Db> {
     await migrate(db);
     return db;
   })().catch((e) => {
-    g.__odzivDb = undefined;
+    g.__pinkdraftDb = undefined;
     throw e;
   });
-  return g.__odzivDb;
+  return g.__pinkdraftDb;
 }
 
 /** Tests swap in an in-memory database. */
 export function setDb(db: Db) {
-  g.__odzivDb = Promise.resolve(db);
+  g.__pinkdraftDb = Promise.resolve(db);
 }

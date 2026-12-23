@@ -1,4 +1,4 @@
-# Odziv
+# Pinkdraft
 
 Write better LinkedIn posts, get people to read the draft before it goes out, and publish on schedule through LinkedIn's official API.
 
@@ -8,7 +8,7 @@ Needs Node 22.9 or newer.
 
 ```bash
 npm install
-npm run seed     # optional demo data: demo@odziv.test / demo-password
+npm run seed     # optional demo data: demo@pinkdraft.test / demo-password
 npm run dev      # http://localhost:3000
 ```
 

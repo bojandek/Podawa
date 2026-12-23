@@ -1,4 +1,4 @@
-/** Fills an empty database with fictional demo data. Log in with demo@odziv.test / demo-password */
+/** Fills an empty database with fictional demo data. Log in with demo@pinkdraft.test / demo-password */
 import * as A from "../src/lib/accounts";
 import * as C from "../src/lib/circles";
 import { getDb } from "../src/lib/db";
@@ -15,8 +15,8 @@ const enter = async (name: string, email: string) => {
   const id = await A.register({ name, email, password: "demo-password", timezone: "Europe/Sarajevo" });
   return (await A.resolveSession((await A.openSession(id)).token))!;
 };
-const me = await enter("Mira Demo", "demo@odziv.test");
-const friend = await enter("Tarik Demo", "friend@odziv.test");
+const me = await enter("Mira Demo", "demo@pinkdraft.test");
+const friend = await enter("Tarik Demo", "friend@pinkdraft.test");
 await db.q("update users set email_verified_at = now()");
 await db.q("update workspaces set plan = 'pro' where id = $1", [me.workspace.id]);
 me.workspace.plan = "pro";
@@ -53,5 +53,5 @@ const [fa] = await A.listAuthors(friend);
 const theirs = await P.createPost(friend, fa!.id, "We measured how long people look for tools.\n\n22 minutes per shift. The shadow board cost less than one of those shifts.");
 await C.shareDraft(friend, theirs, circle, "Is 22 minutes clear without more context?");
 await P.addIdeas(me, [{ title: "The supplier who told us not to buy from them", topic: "Pricing" }, { title: "What I got wrong about night shifts", topic: "Hiring" }]);
-console.log("Ready. Log in with demo@odziv.test / demo-password");
+console.log("Ready. Log in with demo@pinkdraft.test / demo-password");
 await db.close();

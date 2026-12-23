@@ -14,10 +14,10 @@ export function PaddleCheckout({ token, done }: { token: string; done: string })
   return (
     <>
       <Script src="https://cdn.paddle.com/paddle/v2/paddle.js" onError={() => set("failed")} onReady={() => {
-        const w = window as unknown as { Paddle?: PaddleJs; odzivPaddle?: boolean };
+        const w = window as unknown as { Paddle?: PaddleJs; pinkdraftPaddle?: boolean };
         if (!w.Paddle) return set("failed");
-        if (!w.odzivPaddle) {
-          w.odzivPaddle = true;
+        if (!w.pinkdraftPaddle) {
+          w.pinkdraftPaddle = true;
           if (token.startsWith("test_")) w.Paddle.Environment.set("sandbox");
           w.Paddle.Initialize({ token, checkout: { settings: { successUrl: done } } });
         }

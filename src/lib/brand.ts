@@ -1,2 +1,2 @@
 /** The product name lives here only, so a rename is one line. */
-export const APP = "Odziv";
+export const APP = "Pinkdraft";

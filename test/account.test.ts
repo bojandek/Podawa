@@ -76,7 +76,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   for (const [k, v] of Object.entries({
-    RESEND_API_KEY: "re_x", MAIL_FROM: "Odziv <a@b.c>", RESEND_API_BASE: base, APP_URL: "https://app.test",
+    RESEND_API_KEY: "re_x", MAIL_FROM: "Pinkdraft <a@b.c>", RESEND_API_BASE: base, APP_URL: "https://app.test",
     PADDLE_API_BASE: base, PADDLE_API_KEY: "x", PADDLE_CLIENT_TOKEN: "test_x", PADDLE_WEBHOOK_SECRET: SECRET,
     PADDLE_PRICE_SOLO: "pri_solo", PADDLE_PRICE_PRO: "pri_pro", PADDLE_PRICE_AGENCY: "pri_agency",
   })) vi.stubEnv(k, v);

@@ -5,8 +5,8 @@ import { cache } from "react";
 import { closeSession, openSession, resolveSession } from "./accounts";
 import { appUrl } from "./linkedin";
 
-const COOKIE = "odziv_session";
-const WS = "odziv_workspace";
+const COOKIE = "pinkdraft_session";
+const WS = "pinkdraft_workspace";
 const base = () => ({ httpOnly: true, sameSite: "lax" as const, secure: appUrl().startsWith("https://"), path: "/" });
 
 export const currentCtx = cache(async () => {
