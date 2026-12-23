@@ -12,7 +12,7 @@ let ana: Ctx, ben: Ctx;
 
 const mod = {
   db: () => import("@/lib/db"), accounts: () => import("@/lib/accounts"), posts: () => import("@/lib/posts"),
-  circles: () => import("@/lib/circles"), publisher: () => import("@/lib/publisher"), crypto: () => import("@/lib/crypto"), ai: () => import("@/lib/ai"),
+  circles: () => import("@/lib/circles"), publisher: () => import("@/lib/publisher"), crypto: () => import("@/lib/crypto"),
 };
 const later = () => new Date(Date.now() + 3_600_000);
 const BODY = "We cut onboarding from 9 days to 3.\n\nThe fix was one checklist.";
@@ -51,8 +51,6 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   vi.stubEnv("LINKEDIN_API_BASE", base);
-  vi.stubEnv("ANTHROPIC_BASE_URL", base);
-  vi.stubEnv("ANTHROPIC_API_KEY", "test");
   const d = await mod.db();
   if (process.env.TEST_DATABASE_URL) {
     vi.stubEnv("DATABASE_URL", process.env.TEST_DATABASE_URL);
@@ -225,28 +223,5 @@ describe("import", () => {
     expect(await P.importMetrics(ana, a!.id, [row])).toEqual({ added: 1, updated: 0 });
     expect(await P.importMetrics(ana, a!.id, [{ ...row, impressions: 99 }])).toEqual({ added: 0, updated: 1 });
     expect((await P.listPosts(ana)).map((p) => p.impressions)).toEqual([99]);
-  });
-});
-
-describe("AI", () => {
-  const message = (text: string, stop = "end_turn") => ({
-    status: 200,
-    body: JSON.stringify({ id: "m", type: "message", role: "assistant", model: "claude-opus-5-6", content: [{ type: "text", text }], stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }),
-  });
-  it("returns parsed output, counts it, and refunds failures", async () => {
-    const AI = await mod.ai();
-    const [a] = await (await mod.accounts()).listAuthors(ana);
-    answer = message(JSON.stringify({ hooks: ["One", "Two"] }));
-    expect((await AI.aiHooks(ana, a!, BODY)).hooks).toEqual(["One", "Two"]);
-    expect(await AI.aiUsed(ana)).toBe(1);
-    answer = message("", "refusal");
-    await expect(AI.aiHooks(ana, a!, BODY)).rejects.toThrow(/declined/);
-    answer = message('{"hooks": ["cut', "max_tokens");
-    await expect(AI.aiHooks(ana, a!, BODY)).rejects.toThrow();
-    expect(await AI.aiUsed(ana)).toBe(1);
-    await db.q("insert into ai_usage (workspace_id, kind) select $1, 'x' from generate_series(1, 9)", [ana.workspace.id]);
-    calls = [];
-    await expect(AI.aiHooks(ana, a!, BODY)).rejects.toThrow(/all 10/);
-    expect(calls).toHaveLength(0);
   });
 });

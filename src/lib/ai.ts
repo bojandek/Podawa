@@ -1,13 +1,20 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { mustEdit } from "./accounts";
 import { getDb } from "./db";
 import { UserError } from "./errors";
+import { askModel, llmReady, LlmError, type Failure } from "./llm";
 import { plans } from "./plans";
 import type { Author, Ctx, Voice } from "./types";
 
-export const aiReady = () => Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+export const aiReady = llmReady;
+
+const explain: Record<Failure, string> = {
+  declined: "The AI declined this one. Try wording it differently.",
+  key: "The AI key was not accepted. Check OPENROUTER_API_KEY.",
+  credit: "The AI account is out of credit. Top it up on OpenRouter.",
+  busy: "The AI is busy right now. Try again in a minute.",
+  down: "None of the AI models answered. Try again in a minute.",
+};
 
 export async function aiUsed(ctx: Ctx) {
   const [r] = await (await getDb()).q<{ n: number }>("select count(*)::int n from ai_usage where workspace_id = $1 and at >= date_trunc('month', now())", [ctx.workspace.id]);
@@ -51,7 +58,7 @@ export type AiResult<K extends Kind> = z.infer<(typeof shapes)[K]>;
 
 async function run<K extends Kind>(ctx: Ctx, kind: K, author: Author, task: string): Promise<AiResult<K>> {
   mustEdit(ctx);
-  if (!aiReady()) throw new UserError("AI is not switched on yet. Add ANTHROPIC_API_KEY to the server settings.");
+  if (!aiReady()) throw new UserError("AI is not switched on yet. Add OPENROUTER_API_KEY to the server settings.");
   const db = await getDb();
   const max = plans[ctx.workspace.plan].ai;
   // Reserve first so parallel requests cannot pass the limit; give it back if nothing useful came out.
@@ -63,28 +70,13 @@ async function run<K extends Kind>(ctx: Ctx, kind: K, author: Author, task: stri
     return u!.id;
   });
   try {
-    const res = await new Anthropic().beta.messages.create({
-      model: "claude-opus-5-6",
-      max_tokens: 16_000,
-      thinking: { type: "adaptive" },
-      output_config: { effort: "medium", format: betaZodOutputFormat(shapes[kind]) },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      system: SYSTEM,
-      messages: [{ role: "user", content: `${authorBlock(author)}\n\n${task}` }],
-    }, { timeout: 120_000, maxRetries: 1 });
-    if (res.stop_reason === "refusal") throw new UserError("The AI declined this one. Try wording it differently.");
-    // Parsed here rather than by the SDK helper, which throws on a refusal's empty text before stop_reason can be read.
-    const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
-    if (res.stop_reason !== "end_turn") throw new UserError("The AI answer came back incomplete. Try again.");
-    return shapes[kind].parse(JSON.parse(text)) as AiResult<K>;
+    const { data, model } = await askModel({ system: SYSTEM, prompt: `${authorBlock(author)}\n\n${task}`, name: kind, schema: shapes[kind] as unknown as z.ZodType<AiResult<K>> });
+    await db.q("update ai_usage set model = $2 where id = $1", [usage, model]);
+    return data;
   } catch (e) {
     await db.q("delete from ai_usage where id = $1", [usage]);
-    if (e instanceof UserError) throw e;
-    console.error("[ai]", e);
-    if (e instanceof Anthropic.AuthenticationError) throw new UserError("The AI key was not accepted. Check ANTHROPIC_API_KEY.");
-    if (e instanceof Anthropic.RateLimitError) throw new UserError("The AI is busy right now. Try again in a minute.");
-    throw new UserError("The AI did not answer. Try again.");
+    console.error("[ai]", e instanceof Error ? e.message : e);
+    throw new UserError(explain[e instanceof LlmError ? e.reason : "down"]);
   }
 }
 

@@ -190,7 +190,7 @@ function AiPanel({ authorId, body, use, ai }: { authorId: string; body: string; 
   const [hooks, setHooks] = useState<string[]>([]);
   const [rewrite, setRewrite] = useState<{ body: string; changes: string[] } | null>(null);
   const [before, setBefore] = useState<string | null>(null);
-  if (!ai.ready) return <div className="space-y-2"><p className="font-semibold">AI writing is not switched on.</p><p className="text-soft">Add an Anthropic API key to the server settings. The coach, circles and scheduling work without it.</p></div>;
+  if (!ai.ready) return <div className="space-y-2"><p className="font-semibold">AI writing is not switched on.</p><p className="text-soft">Add an OpenRouter API key to the server settings. The coach, circles and scheduling work without it.</p></div>;
   const run = <T,>(fn: () => Promise<Result<T>>, ok: (d: T) => void) => start(async () => {
     setErr(""); setDrafts([]); setHooks([]); setRewrite(null);
     const r = await fn().catch((): Result<T> => ({ error: "No connection. Try again." }));

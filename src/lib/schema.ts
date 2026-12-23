@@ -147,4 +147,6 @@ create table feedback (
 );
 `,
   },
+  // Which model answered, to see how often the backups step in.
+  { id: "0002_ai_model", sql: "alter table ai_usage add column model text;" },
 ];
