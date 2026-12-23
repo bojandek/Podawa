@@ -1,3 +1,4 @@
+import { APP } from "./brand";
 import { hashPassword, hashToken, newToken, verifyPassword } from "./crypto";
 import { getDb } from "./db";
 import { UserError } from "./errors";
@@ -80,7 +81,7 @@ export async function sendVerification(userId: string) {
   if (!u) return;
   if (!(await attempt(`verify:${userId}`, 3))) throw new UserError("We sent a few already. Check your spam folder, or try again in 15 minutes.");
   await sendMail({
-    to: u.email, subject: "Confirm your email for Odziv", label: "Confirm this address", path: await newLink(userId, u.email, "verify", 7 * 24),
+    to: u.email, subject: `Confirm your email for ${APP}`, label: "Confirm this address", path: await newLink(userId, u.email, "verify", 7 * 24),
     body: "Press the button so we can tell you when a post needs approval or is due.\n\nIf you did not create an account, ignore this email.",
   });
 }
@@ -106,7 +107,7 @@ export async function requestReset(emailRaw: string) {
   const [u] = await (await getDb()).q<{ id: string }>("select id from users where email = $1", [email]);
   if (!u) return;
   await sendMail({
-    to: email, subject: "Choose a new password for Odziv", label: "Choose a new password", path: await newLink(u.id, email, "reset", 1),
+    to: email, subject: `Choose a new password for ${APP}`, label: "Choose a new password", path: await newLink(u.id, email, "reset", 1),
     body: "Someone asked for a new password for this account. The link works once, for one hour.\n\nIf it was not you, ignore this email and your password stays the same.",
   });
 }
@@ -161,7 +162,7 @@ export async function changeEmail(ctx: Ctx, emailRaw: string, password: string) 
   await forget(`verify:${ctx.user.id}`);
   await sendVerification(ctx.user.id);
   if (verified) await sendMail({
-    to: ctx.user.email, subject: "Your Odziv email was changed", label: "Open Odziv", path: "/login",
+    to: ctx.user.email, subject: `Your ${APP} email was changed`, label: `Open ${APP}`, path: "/login",
     body: `Your account now uses ${email}. If you did not do this, choose a new password right away${process.env.CONTACT_EMAIL ? ` and write to ${process.env.CONTACT_EMAIL}` : ""}.`,
   });
 }

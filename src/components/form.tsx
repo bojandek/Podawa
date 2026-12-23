@@ -34,9 +34,9 @@ export function ActionForm({ action, submit, children, className = "", button = 
 
 export function Note({ r }: { r: Result<unknown> }) {
   return (
-    <span aria-live="polite" className="min-w-0">
+    <span aria-live="polite" className="min-w-0 empty:absolute">
       {r.error && <span className="text-sm font-medium text-red">{r.error}</span>}
-      {!r.error && r.ok && <span className="text-sm font-medium text-leaf">{r.ok}</span>}
+      {!r.error && r.ok && <span className="text-sm font-medium text-ink">{r.ok}</span>}
     </span>
   );
 }

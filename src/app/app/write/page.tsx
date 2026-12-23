@@ -21,7 +21,7 @@ export default async function Write({ searchParams }: { searchParams: Promise<{ 
       <nav aria-label="Filter" className="mb-4 flex gap-2">{Object.entries(tabs).map(([k, t]) => <Link key={k} href={k === "open" ? "/app/write" : `/app/write?show=${k}`} aria-current={show === k ? "page" : undefined} className={`btn ${show === k ? "bg-ink text-white" : "btn-plain"}`}>{t}</Link>)}</nav>
       {posts.length ? (
         <ul className="divide-y rounded-xl border bg-card">{posts.map((p) => (
-          <li key={p.id}><Link href={`/app/write/${p.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3.5 hover:bg-mint">
+          <li key={p.id}><Link href={`/app/write/${p.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3.5 hover:bg-wash">
             <span className="line-clamp-1 min-w-52 grow basis-1/2 font-semibold">{firstLine(p.body)}</span>
             {authors.length > 1 && <span className="hint">{p.author_name}</span>}
             {p.topic && <span className="hint">{p.topic}</span>}

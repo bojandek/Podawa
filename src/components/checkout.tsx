@@ -45,5 +45,5 @@ export function PaymentCheck() {
     })();
     return () => { stop = true; };
   }, []);
-  return <p role="status" className="mb-6 rounded-lg bg-mint px-4 py-3 font-medium text-leaf">{state === "checking" ? "Checking your payment…" : "The payment is not confirmed yet. Your plan switches on by itself as soon as it is, so you can close this page."}</p>;
+  return <p role="status" className="mb-6 rounded-lg bg-wash px-4 py-3 font-medium text-ink">{state === "checking" ? "Checking your payment…" : "The payment is not confirmed yet. Your plan switches on by itself as soon as it is, so you can close this page."}</p>;
 }

@@ -9,7 +9,7 @@ import { pretty } from "@/lib/time";
 import type { Post } from "@/lib/types";
 import { CoachPanel, MarkedEditor, Preview } from "./draft";
 import { ActionForm, CopyButton, Note } from "./form";
-import { StatusChip } from "./ui";
+import { paper, StatusChip } from "./ui";
 
 interface Props {
   post: Post; canEdit: boolean; canApprove: boolean; connected: boolean; linkedinOn: boolean; ai: { ready: boolean; left: number };
@@ -100,9 +100,9 @@ export function Editor(p: Props) {
 
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="min-w-0">
-          {post.review_note && status === "draft" && <p className="mb-4 rounded-lg bg-amber-wash px-4 py-3 text-amber"><strong>Changes asked:</strong> {post.review_note}</p>}
+          {post.review_note && status === "draft" && <p className="mb-4 rounded-lg bg-paper-gold px-4 py-3 "><strong>Changes asked:</strong> {post.review_note}</p>}
           {post.last_error && ["failed", "needs_manual"].includes(status) && <p className="mb-4 rounded-lg bg-red-wash px-4 py-3 text-red">{post.last_error}</p>}
-          <MarkedEditor label="Post text" value={body} onChange={setBody} checks={tab === "coach" ? report.checks : []} disabled={locked} rows={15} placeholder="What happened, and why should a stranger care?" />
+          <MarkedEditor label="Post text" value={body} onChange={setBody} checks={tab === "coach" ? report.checks : []} disabled={locked} rows={15} stock={status === "failed" ? "bg-card" : paper[status]} placeholder="What happened, and why should a stranger care?" />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <label className="flex items-center gap-2"><span className="text-sm font-semibold">Topic</span><input className="field w-44" value={topic} maxLength={60} disabled={locked} onChange={(e) => setTopic(e.target.value)} placeholder="For insights" /></label>
             <p className={`text-sm tabular-nums ${report.chars > 3000 ? "font-semibold text-red" : "text-soft"}`}>{report.chars} / 3000 for {post.author_name}</p>
@@ -118,7 +118,7 @@ export function Editor(p: Props) {
 
         <div className="min-w-0">
           <div role="tablist" aria-label="Help" className="mb-5 flex border-b">
-            {tabs.map(([k, t]) => <button key={k} role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls="help-panel" onClick={() => setTab(k)} className={`-mb-px min-h-11 border-b-3 px-3 font-semibold ${tab === k ? "border-leaf text-leaf" : "border-transparent text-soft hover:text-ink"}`}>{t}</button>)}
+            {tabs.map(([k, t]) => <button key={k} role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls="help-panel" onClick={() => setTab(k)} className={`-mb-px min-h-11 border-b-3 px-3 font-semibold ${tab === k ? "border-ink text-ink" : "border-transparent text-soft hover:text-ink"}`}>{t}</button>)}
           </div>
           <div role="tabpanel" id="help-panel" aria-labelledby={`tab-${tab}`}>
             {tab === "coach" && <CoachPanel report={report} />}
@@ -148,7 +148,7 @@ function Publishing(p: Props & { status: Post["status"]; pending: boolean; text:
     </div>
   );
   const sendBack = p.canApprove && (
-    <details className="mt-4 border-t pt-3"><summary className="min-h-11 content-center font-semibold text-leaf">Ask for changes</summary>
+    <details className="mt-4 border-t pt-3"><summary className="min-h-11 content-center font-semibold text-ink">Ask for changes</summary>
       <label className="mt-2 block"><span className="label">What should change?</span><textarea className="field" rows={3} value={back} onChange={(e) => setBack(e.target.value)} /></label>
       <button className="btn btn-plain mt-3" disabled={pending || !back.trim()} onClick={() => p.step("changes", back)}>Send back</button>
     </details>
@@ -238,7 +238,7 @@ function CirclePanel({ post, circles, feedback, locked, flush }: Props & { locke
       </div>}
       {feedback.map((f) => <section key={f.id}><h2 className="font-semibold">{f.circle}</h2>
         {f.stale && <p className="hint">You edited the draft after sharing it.</p>}
-        {f.notes.length ? <ul className="mt-2 divide-y">{f.notes.map((n) => <li key={n.user_id} className="py-3"><p className="flex items-center gap-2 text-sm font-semibold">{n.would_read ? <ThumbsUp size={16} className="text-leaf" aria-hidden /> : <ThumbsDown size={16} className="text-amber" aria-hidden />}{n.name} {n.would_read ? "would keep reading" : "would scroll past"}</p><p className="mt-1 whitespace-pre-wrap">{n.body}</p></li>)}</ul> : <p className="mt-1 text-soft">No notes yet.</p>}
+        {f.notes.length ? <ul className="mt-2 divide-y">{f.notes.map((n) => <li key={n.user_id} className="py-3"><p className="flex items-center gap-2 text-sm font-semibold">{n.would_read ? <ThumbsUp size={16} className="text-good" aria-hidden /> : <ThumbsDown size={16} className="text-warn" aria-hidden />}{n.name} {n.would_read ? "would keep reading" : "would scroll past"}</p><p className="mt-1 whitespace-pre-wrap">{n.body}</p></li>)}</ul> : <p className="mt-1 text-soft">No notes yet.</p>}
       </section>)}
     </div>
   );

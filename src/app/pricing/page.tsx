@@ -11,11 +11,12 @@ export default function Pricing() {
   const all = Object.values(plans);
   const rows = [["Authors", "authors"], ["AI actions a month", "ai"], ["Scheduled posts a month", "scheduled"], ["Circles", "circles"]] as const;
   return (
-    <Site>
-      <div className="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
-        <h1 className="text-4xl font-extrabold sm:text-6xl">Pay for writing help, not for likes</h1>
-        <p className="mt-4 max-w-xl text-lg text-soft">Every plan has the coach, circles, calendar and insights. Paid plans raise the limits. Prices are in US dollars and exclude tax. You can pay in your own currency where our payment partner supports it, and you can cancel any month.</p>
-        {!open && <p className="mt-4 max-w-xl rounded-lg bg-amber-wash px-4 py-3 text-amber">Online payment is not open yet. Every account starts on the free plan.</p>}
+    <Site stock="bg-paper-green" top={<>
+        <h1 className="max-w-4xl text-4xl font-black tracking-[-0.03em] sm:text-7xl">Pay for writing help, not for likes</h1>
+        <p className="mt-6 max-w-xl text-lg">Every plan has the coach, circles, calendar and insights. Paid plans raise the limits. Prices are in US dollars and exclude tax. You can pay in your own currency where our payment partner supports it, and you can cancel any month.</p>
+        {!open && <p className="mt-4 max-w-xl rounded-lg bg-paper-gold px-4 py-3 ">Online payment is not open yet. Every account starts on the free plan.</p>}
+    </>}>
+      <div className="mx-auto max-w-6xl px-4 pt-10 sm:px-6 sm:pt-14">
         <ul className="mt-10 grid gap-px overflow-hidden rounded-xl border bg-line sm:grid-cols-2 lg:grid-cols-4">
           {all.map((p) => (
             <li key={p.id} className="flex flex-col bg-card p-6">

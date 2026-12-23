@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { firstLine, Head, StatusChip } from "@/components/ui";
+import { firstLine, Head, paper, StatusChip } from "@/components/ui";
 import { listAuthors } from "@/lib/accounts";
 import { listScheduledBetween } from "@/lib/posts";
 import { requireCtx } from "@/lib/session";
@@ -33,8 +33,8 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
         {DAYS.map((d) => <div key={d} className="bg-page px-2 py-2 text-sm font-semibold text-soft">{d}</div>)}
         {days.map((d) => (
           <div key={d} className={`min-h-28 min-w-0 p-1.5 ${d.startsWith(month) ? "bg-card" : "bg-page"}`}>
-            <span className={`inline-grid size-7 place-items-center rounded-md text-sm tabular-nums ${d === today ? "bg-pen font-bold" : "text-soft"}`}>{Number(d.slice(8))}</span>
-            {on(d).map((p) => <Link key={p.id} href={`/app/write/${p.id}`} className={`mt-1 block rounded-md px-1.5 py-1 text-sm hover:underline ${p.status === "published" ? "bg-page" : p.status === "scheduled" ? "bg-mint text-leaf-dark" : "bg-amber-wash text-amber"}`}><span className="font-semibold tabular-nums">{time(p)}</span> <span className="line-clamp-2">{firstLine(p.body)}</span></Link>)}
+            <span className={`inline-grid size-7 place-items-center rounded-md text-sm tabular-nums ${d === today ? "bg-ink font-bold text-white" : "text-soft"}`}>{Number(d.slice(8))}</span>
+            {on(d).map((p) => <Link key={p.id} href={`/app/write/${p.id}`} className={`mt-1 block rounded-md px-1.5 py-1 text-sm hover:underline ${paper[p.status]}`}><span className="font-semibold tabular-nums">{time(p)}</span> <span className="line-clamp-2">{firstLine(p.body)}</span></Link>)}
           </div>
         ))}
       </div>

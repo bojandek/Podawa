@@ -38,24 +38,24 @@ export default async function Today() {
         </Empty>
       ) : (
         <div className="grid gap-10 xl:grid-cols-2">
-          <section><h2 className="mb-3 text-xl font-semibold">Waiting for you</h2>
-            {todo.length ? <ul className="divide-y rounded-xl border bg-card">{todo.map((t) => <li key={t.key}><Link href={t.href} className="block px-4 py-3 hover:bg-mint"><span className="line-clamp-2 font-semibold">{t.what}</span><span className="hint line-clamp-2">{t.why}</span></Link></li>)}</ul> : <p className="text-soft">Nothing. Good time to write.</p>}
+          <section><h2 className="mb-3 text-xl font-bold">Waiting for you</h2>
+            {todo.length ? <ul className="divide-y rounded-xl border bg-card">{todo.map((t) => <li key={t.key}><Link href={t.href} className="block px-4 py-3 hover:bg-wash"><span className="line-clamp-2 font-semibold">{t.what}</span><span className="hint line-clamp-2">{t.why}</span></Link></li>)}</ul> : <p className="text-soft">Nothing. Good time to write.</p>}
           </section>
-          <section><h2 className="mb-3 text-xl font-semibold">Going out next</h2>
-            {next.length ? <ul className="divide-y rounded-xl border bg-card">{next.map((p) => <li key={p.id}><Link href={`/app/write/${p.id}`} className="block px-4 py-3 hover:bg-mint"><span className="font-semibold tabular-nums">{pretty(p.scheduled_at!, p.timezone)}</span><span className="line-clamp-1 text-soft">{firstLine(p.body)}</span></Link></li>)}</ul> : <p className="text-soft">Nothing is scheduled.</p>}
+          <section><h2 className="mb-3 text-xl font-bold">Going out next</h2>
+            {next.length ? <ul className="divide-y divide-ink/20 rounded-xl bg-paper-yellow">{next.map((p) => <li key={p.id}><Link href={`/app/write/${p.id}`} className="block px-4 py-3 hover:bg-ink/8"><span className="font-semibold tabular-nums">{pretty(p.scheduled_at!, p.timezone)}</span><span className="line-clamp-1">{firstLine(p.body)}</span></Link></li>)}</ul> : <p className="text-soft">Nothing is scheduled.</p>}
           </section>
         </div>
       )}
 
       <section className="mt-12">
-        <h2 className="mb-1 text-xl font-semibold">Ideas</h2><p className="hint mb-4">Catch it now, write it later.</p>
+        <h2 className="mb-1 text-xl font-bold">Ideas</h2><p className="hint mb-4">Catch it now, write it later.</p>
         {edit && <ActionForm action={addIdea} submit="Keep" clear className="mb-4 flex flex-wrap items-end gap-3" button="btn btn-plain">
           <label className="min-w-56 grow"><span className="label">What happened?</span><input name="title" required maxLength={300} className="field" /></label>
           <label className="w-40"><span className="label">Topic</span><input name="topic" maxLength={60} className="field" /></label>
         </ActionForm>}
         {ideas.length > 0 && <ul className="divide-y rounded-xl border bg-card">{ideas.map((i) => (
           <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-            <p className="min-w-52 grow basis-1/2">{i.title}{i.topic && <span className="chip ml-2 bg-mint text-leaf">{i.topic}</span>}</p>
+            <p className="min-w-52 grow basis-1/2">{i.title}{i.topic && <span className="chip ml-2 bg-wash">{i.topic}</span>}</p>
             {edit && <div className="flex gap-1">
               <ActionForm action={newPost} submit="Write it" button="btn btn-quiet" busy="Opening"><input type="hidden" name="idea" value={i.id} /><input type="hidden" name="body" value={i.title} /><input type="hidden" name="topic" value={i.topic} /></ActionForm>
               <ActionForm action={deleteIdea} submit="Remove" button="btn btn-quiet text-soft" busy="Removing"><input type="hidden" name="id" value={i.id} /></ActionForm>

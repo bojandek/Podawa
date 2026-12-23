@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Site } from "@/components/site";
+import { APP } from "@/lib/brand";
 
 export const metadata: Metadata = { title: "How we handle data" };
 export const dynamic = "force-dynamic";
@@ -17,13 +18,14 @@ const items = [
 export default function Privacy() {
   const owner = process.env.LEGAL_NAME, contact = process.env.CONTACT_EMAIL;
   return (
-    <Site>
-      <div className="mx-auto max-w-3xl px-4 pt-10 sm:px-6">
-        <h1 className="text-4xl font-extrabold">How we handle data</h1>
-        <div className="mt-8 space-y-7">{items.map(([t, d]) => <section key={t}><h2 className="text-xl font-semibold">{t}</h2><p className="mt-1 text-soft">{d}</p></section>)}
-          {(owner || contact) && <section><h2 className="text-xl font-semibold">Who is responsible</h2><p className="mt-1 text-soft">{owner && `Odziv is run by ${owner}. `}{contact && <>Write to <a className="link" href={`mailto:${contact}`}>{contact}</a> with any question about your data.</>}</p></section>}
+    <Site stock="bg-paper-blue" top={<>
+        <h1 className="text-4xl font-black tracking-[-0.03em] sm:text-7xl">How we handle data</h1>
+    </>}>
+      <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6"><div className="max-w-3xl">
+        <div className="mt-8 space-y-7">{items.map(([t, d]) => <section key={t}><h2 className="text-xl font-bold">{t}</h2><p className="mt-1 text-soft">{d}</p></section>)}
+          {(owner || contact) && <section><h2 className="text-xl font-bold">Who is responsible</h2><p className="mt-1 text-soft">{owner && `${APP} is run by ${owner}. `}{contact && <>Write to <a className="link" href={`mailto:${contact}`}>{contact}</a> with any question about your data.</>}</p></section>}
         </div>
-      </div>
+      </div></div>
     </Site>
   );
 }

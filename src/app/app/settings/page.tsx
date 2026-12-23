@@ -31,27 +31,27 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   return (
     <>
       <Head title="Settings" />
-      {n && <p role="status" className={`mb-6 rounded-lg px-4 py-3 font-medium ${n[1] ? "bg-mint text-leaf" : "bg-amber-wash text-amber"}`}>{n[0]}</p>}
+      {n && <p role="status" className={`mb-6 rounded-lg px-4 py-3 font-medium ${n[1] ? "bg-paper-blue" : "bg-paper-gold"}`}>{n[0]}</p>}
       {q.billing === "done" && owner && <PaymentCheck />}
       <nav aria-label="On this page" className="-mx-3 mb-6 flex flex-wrap">{sections.map(([id, t]) => <a key={id} href={`#${id}`} className="btn btn-quiet">{t}</a>)}</nav>
       <div className="max-w-3xl space-y-14 [&>section]:scroll-mt-6">
-        <section id="voice"><h2 className="text-2xl font-semibold">Voice</h2><p className="mb-5 mt-1 text-soft">Who the posts are for and how they should sound. AI drafts follow this.</p>
+        <section id="voice"><h2 className="text-2xl font-bold">Voice</h2><p className="mb-5 mt-1 text-soft">Who the posts are for and how they should sound. AI drafts follow this.</p>
           <div className="space-y-6">{authors.map((a, i) => <AuthorCard key={a.id} a={a} open={i === 0} edit={ctx.role !== "client"} removable={owner && authors.length > 1} />)}</div>
           {owner && (authors.length < plan.authors ? <ActionForm action={addAuthor} submit="Add author" busy="Adding" button="btn btn-plain" clear className="mt-6 flex flex-wrap items-end gap-3"><label className="grow"><span className="label">Another person you write for</span><input name="name" required maxLength={80} className="field" /></label><TimezoneField /></ActionForm> : <p className="hint mt-4">Your plan includes {plan.authors} {plan.authors === 1 ? "author" : "authors"}.</p>)}
         </section>
-        <section id="workspace"><h2 className="mb-4 text-2xl font-semibold">Workspace and approval</h2>
+        <section id="workspace"><h2 className="mb-4 text-2xl font-bold">Workspace and approval</h2>
           <ActionForm action={updateWorkspace} submit="Save" className="space-y-4"><fieldset disabled={!owner} className="space-y-4">
             <label className="block"><span className="label">Name</span><input name="name" defaultValue={ctx.workspace.name} required maxLength={80} className="field" /></label>
             <label className="block"><span className="label">Who approves posts?</span><select name="policy" defaultValue={ctx.workspace.approval_policy} className="field"><option value="team">Anyone in the workspace</option><option value="owner_or_client">Only the owner or the client</option></select></label></fieldset></ActionForm></section>
-        <section id="people"><h2 className="mb-4 text-2xl font-semibold">People</h2>
+        <section id="people"><h2 className="mb-4 text-2xl font-bold">People</h2>
           <ul className="mb-6 divide-y rounded-xl border bg-card">{members.map((m) => <li key={m.id} className="flex flex-wrap items-center gap-x-4 px-4 py-3"><span className="grow"><span className="font-semibold">{m.name}</span><span className="hint block">{m.email}</span></span><span className="hint">{roleName[m.role]}</span>{owner && m.role !== "owner" && <ActionForm action={removeMember} submit="Remove" confirm="Remove them" button="btn btn-quiet text-soft" busy="Removing"><input type="hidden" name="user" value={m.id} /></ActionForm>}</li>)}</ul>
           {owner && <InviteForm action={createInvite} />}</section>
         <PlanSection billing={billing} used={used} owner={owner} />
-        <section id="account"><h2 className="mb-4 text-2xl font-semibold">Your account</h2>
-          {mailReady() && !account.verified && <div className="mb-6 rounded-lg bg-amber-wash px-4 py-3"><p className="mb-2 text-amber">Confirm {ctx.user.email} to get reminders and approvals by email. The link is in your inbox.</p><ActionForm action={resendVerification} submit="Send it again" busy="Sending" button="btn btn-plain" /></div>}
+        <section id="account"><h2 className="mb-4 text-2xl font-bold">Your account</h2>
+          {mailReady() && !account.verified && <div className="mb-6 rounded-lg bg-paper-gold px-4 py-3"><p className="mb-2">Confirm {ctx.user.email} to get reminders and approvals by email. The link is in your inbox.</p><ActionForm action={resendVerification} submit="Send it again" busy="Sending" button="btn btn-plain" /></div>}
           <ActionForm action={updateProfile} submit="Save" className="space-y-4">
             <label className="block"><span className="label">Your name</span><input name="name" defaultValue={ctx.user.name} required maxLength={80} autoComplete="name" className="field" /></label>
-            <label className="flex min-h-11 items-center gap-3"><input type="checkbox" name="notify" defaultChecked={account.notify} className="size-5 accent-leaf" /><span>Email me when a post needs approval, comes back with changes, or is due</span></label>
+            <label className="flex min-h-11 items-center gap-3"><input type="checkbox" name="notify" defaultChecked={account.notify} className="size-5 accent-ink" /><span>Email me when a post needs approval, comes back with changes, or is due</span></label>
           </ActionForm>
           <div className="mt-8 divide-y rounded-xl border bg-card">
             <Fold t="Change email" d={ctx.user.email}><ActionForm action={changeEmail} submit="Change email" clear className="space-y-4"><Secret l="New email" n="email" type="email" ac="email" /><Secret l="Current password" n="password" ac="current-password" /></ActionForm></Fold>
@@ -69,7 +69,7 @@ function AuthorCard({ a, open, edit, removable }: { a: Author; open: boolean; ed
   const v = { ...emptyVoice, ...a.voice };
   const live = a.linkedin_expires_at && a.linkedin_expires_at > new Date();
   return (
-    <details open={open} className="card p-4 sm:p-6"><summary className="min-h-8 font-display text-xl font-semibold">{a.name}</summary>
+    <details open={open} className="card p-4 sm:p-6"><summary className="min-h-8 font-display text-xl font-bold">{a.name}</summary>
       <div className="my-5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-page px-4 py-3">
         <p>{live ? `LinkedIn is connected until ${a.linkedin_expires_at!.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}.` : a.linkedin_sub ? "The LinkedIn connection ended." : linkedinReady() ? "LinkedIn is not connected. You get a reminder to post by hand." : "Posting is by hand for now. This server has no LinkedIn app set up."}</p>
         {edit && linkedinReady() && <a className="btn btn-plain" href={`/api/linkedin/connect?author=${a.id}`}>{a.linkedin_sub ? "Reconnect" : "Connect LinkedIn"}</a>}

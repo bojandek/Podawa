@@ -1,50 +1,73 @@
 @import "tailwindcss";
-@import "@fontsource-variable/bricolage-grotesque";
-@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/besley";
+@import "@fontsource-variable/hanken-grotesk";
 
+/*
+  Revision pages. Film crews print every new version of a script on the next colour of paper, so
+  everyone can see at a glance which version they hold. Here the paper colour is the state of a post.
+*/
 @theme {
-  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
-  --color-page: #f3f6f4;
+  --font-sans: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Besley Variable", ui-serif, Georgia, serif;
+  --color-desk: #cbd2e0;
+  --color-page: #eceff5;
+  --color-wash: #e6eaf3;
   --color-card: #ffffff;
-  --color-ink: #12241c;
-  --color-soft: #4f6058;
-  --color-line: #d5ded8;
-  --color-leaf: #0a5c43;
-  --color-leaf-dark: #074634;
-  --color-mint: #e2efe8;
-  --color-pen: #dcf25c;
-  --color-amber: #8a4b06;
-  --color-amber-wash: #fdf0d8;
-  --color-red: #a8261b;
-  --color-red-wash: #fce8e5;
+  --color-ink: #171a2e;
+  --color-soft: #4c5168;
+  --color-line: #cfd5e2;
+  --color-edge: #767d96;
+  --color-paper-white: #ffffff;
+  --color-paper-blue: #b4daf5;
+  --color-paper-pink: #ffb9cf;
+  --color-paper-yellow: #fce566;
+  --color-paper-green: #afe0a6;
+  --color-paper-gold: #ffb534;
+  --color-red: #c0103a;
+  --color-red-wash: #ffe1e8;
+  --color-good: #1c6b35;
+  --color-warn: #8a4b06;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
 }
 
 @layer base {
   * { border-color: var(--color-line); }
   html { background: var(--color-page); color: var(--color-ink); scroll-behavior: smooth; }
   body { font-family: var(--font-sans); line-height: 1.55; -webkit-font-smoothing: antialiased; }
-  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; line-height: 1.12; text-wrap: balance; }
+  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; line-height: 1.14; text-wrap: balance; }
   button, summary, select { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
-  :focus-visible { outline: 3px solid var(--color-leaf); outline-offset: 2px; }
-  ::selection { background: var(--color-pen); }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+  ::selection { background: var(--color-paper-pink); color: var(--color-ink); }
 }
 
 @layer components {
   .card { @apply rounded-xl border bg-card; }
   .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold transition-colors duration-150 disabled:opacity-55; }
-  .btn-main { @apply bg-leaf text-white hover:bg-leaf-dark; }
-  .btn-plain { @apply border bg-card hover:bg-mint; }
-  .btn-quiet { @apply px-3 text-leaf hover:bg-mint; }
-  .btn-red { @apply border bg-card text-red hover:bg-red-wash; }
-  .field { @apply block min-h-11 w-full rounded-lg border border-[#93a39a] bg-card px-3 py-2 text-base text-ink placeholder:text-[#66766d]; }
+  .btn-main { @apply bg-ink text-white hover:bg-[#343a5c]; }
+  .btn-plain { @apply border border-edge bg-card hover:bg-wash; }
+  .btn-quiet { @apply px-3 text-ink hover:bg-ink/8; }
+  .btn-red { @apply border border-red bg-card text-red hover:bg-red-wash; }
+  .field { @apply block min-h-11 w-full rounded-lg border border-edge bg-card px-3 py-2 text-base text-ink placeholder:text-soft; }
   .label { @apply mb-1 block text-sm font-semibold; }
   .hint { @apply text-sm text-soft; }
-  .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-sm font-medium; }
-  .link { @apply font-semibold text-leaf underline decoration-1 underline-offset-4 hover:decoration-2; }
-  /* A felt-tip highlighter: the one decorative idea in the product. */
-  .pen { background: linear-gradient(transparent 12%, var(--color-pen) 12%, var(--color-pen) 90%, transparent 90%); color: inherit; border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-sm font-semibold; }
+  .link { @apply font-semibold text-ink underline decoration-red decoration-2 underline-offset-4 hover:decoration-[3px]; }
+
+  /* A stroke of the red pencil under the words. */
+  .pen { color: inherit; padding-bottom: .16em; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 6' preserveAspectRatio='none'%3E%3Cpath d='M0 3.4C14 1.6 25 4.6 40 3.2S68 1.9 79 3.5s12 .6 17-.1' fill='none' stroke='%23c0103a' stroke-width='2.4'/%3E%3C/svg%3E") left 100% / 96px 6px repeat-x; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+
+  /* A sheet with its corner turned. Set --paper to pick the stock. */
+  .sheet { --fold: 1.6rem; position: relative; background: linear-gradient(225deg, transparent calc(var(--fold) * .7071), var(--paper, #fff) 0); }
+  .sheet::after { content: ""; position: absolute; top: 0; right: 0; width: var(--fold); height: var(--fold); background: linear-gradient(45deg, color-mix(in oklab, var(--paper, #fff), var(--color-ink) 22%) 50%, transparent 0); }
+
+  /* The pencil crossing a line out, once, when the sheet comes up. */
+  .strike { background: linear-gradient(var(--color-red), var(--color-red)) left 56% / 100% 2.5px no-repeat; box-decoration-break: clone; -webkit-box-decoration-break: clone; animation: strike .7s cubic-bezier(.6,0,.2,1) both; animation-delay: var(--at, .3s); }
+  @keyframes strike { from { background-size: 0 2.5px; } }
+  .turn { animation: turn .28s cubic-bezier(.2,.8,.2,1); }
+  @keyframes turn { from { transform: translate(10px, 8px); } }
 }
 
 @media (prefers-reduced-motion: reduce) {

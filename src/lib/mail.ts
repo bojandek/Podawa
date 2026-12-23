@@ -1,3 +1,4 @@
+import { APP } from "./brand";
 import { getDb } from "./db";
 import { appUrl } from "./linkedin";
 
@@ -58,9 +59,9 @@ async function deliver(m: Row): Promise<string> {
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const html = (m: Row) => `<!doctype html><html lang="en"><body style="margin:0;background:#f3f6f4;padding:32px 16px;font-family:Arial,sans-serif;font-size:16px;line-height:1.55;color:#12241c">
-<div style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #d5ded8;border-radius:12px;padding:28px">
-<p style="margin:0 0 20px;font-size:20px;font-weight:bold">odziv</p>
+const html = (m: Row) => `<!doctype html><html lang="en"><body style="margin:0;background:#ffb9cf;padding:32px 16px;font-family:Arial,sans-serif;font-size:16px;line-height:1.55;color:#171a2e">
+<div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:3px;padding:28px">
+<p style="margin:0 0 20px;font-family:Georgia,serif;font-size:24px;font-weight:bold">${APP}</p>
 ${m.body.split("\n\n").map((p) => `<p style="margin:0 0 16px">${esc(p).replaceAll("\n", "<br>")}</p>`).join("\n")}
-<p style="margin:24px 0 0"><a href="${esc(m.link)}" style="display:inline-block;background:#0a5c43;color:#ffffff;text-decoration:none;font-weight:bold;border-radius:8px;padding:12px 18px">${esc(m.link_label)}</a></p>
+<p style="margin:24px 0 0"><a href="${esc(m.link)}" style="display:inline-block;background:#171a2e;color:#ffffff;text-decoration:none;font-weight:bold;border-radius:4px;padding:12px 18px">${esc(m.link_label)}</a></p>
 </div></body></html>`;

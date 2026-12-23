@@ -17,28 +17,28 @@ function runs(text: string, marks: string[]) {
   return out;
 }
 
-/** A textarea with highlighter marks drawn underneath the live text. */
-export function MarkedEditor({ value, onChange, checks, disabled, label, placeholder, rows = 12, id }: {
-  value: string; onChange: (v: string) => void; checks: Check[]; disabled?: boolean; label: string; placeholder?: string; rows?: number; id?: string;
+/** A textarea with pencil marks drawn underneath the live text. */
+export function MarkedEditor({ value, onChange, checks, disabled, label, placeholder, rows = 12, id, stock = "bg-card" }: {
+  value: string; onChange: (v: string) => void; checks: Check[]; disabled?: boolean; label: string; placeholder?: string; rows?: number; id?: string; stock?: string;
 }) {
   const back = useRef<HTMLDivElement>(null);
   const pieces = useMemo(() => runs(value, checks.filter((c) => c.level !== "good").flatMap((c) => c.marks)), [value, checks]);
-  const type = "w-full whitespace-pre-wrap break-words px-4 py-4 text-[1.0625rem] leading-[1.65] font-sans sm:px-5";
+  const type = "w-full whitespace-pre-wrap break-words px-4 py-4 text-[1.125rem] leading-[1.7] font-sans sm:px-5";
   return (
-    <div className="relative overflow-hidden rounded-xl border border-[#93a39a] bg-card focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-leaf">
+    <div className={`relative overflow-hidden rounded-xl border border-edge transition-colors duration-300 ${stock} focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-ink`}>
       <div ref={back} aria-hidden dir="auto" className={`${type} pointer-events-none absolute inset-0 overflow-hidden text-transparent [scrollbar-gutter:stable]`}>
         {pieces.map((p, i) => (p.m ? <mark key={i} className="pen">{p.t}</mark> : <span key={i}>{p.t}</span>))}{"\n"}
       </div>
       <textarea id={id} dir="auto" aria-label={label} placeholder={placeholder} value={value} disabled={disabled} rows={rows} spellCheck
         onChange={(e) => onChange(e.target.value)} onScroll={(e) => { if (back.current) back.current.scrollTop = e.currentTarget.scrollTop; }}
-        className={`${type} relative block resize-y bg-transparent outline-none placeholder:text-[#66766d] disabled:text-soft [scrollbar-gutter:stable]`} />
+        className={`${type} relative block resize-y bg-transparent outline-none placeholder:text-soft disabled:text-ink [scrollbar-gutter:stable]`} />
     </div>
   );
 }
 
 const icon = {
-  good: <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-leaf" aria-label="Good" />,
-  warn: <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber" aria-label="Could be better" />,
+  good: <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-good" aria-label="Good" />,
+  warn: <AlertTriangle size={18} className="mt-0.5 shrink-0 text-warn" aria-label="Could be better" />,
   bad: <XCircle size={18} className="mt-0.5 shrink-0 text-red" aria-label="Fix this" />,
 };
 
@@ -49,7 +49,7 @@ export function CoachPanel({ report, short = false }: { report: Report; short?: 
   const open = all.filter((c) => c.level !== "good"), fine = all.filter((c) => c.level === "good");
   return (
     <div>
-      <p className="flex items-baseline gap-2"><strong className="font-display text-4xl tabular-nums tracking-tight">{report.score}</strong><span className="hint">of 100 for clarity</span></p>
+      <p className="flex items-baseline gap-2"><strong className="font-display text-6xl font-black tracking-tight">{report.score}</strong><span className="hint">of 100 for clarity</span></p>
       <ul className="mt-4 space-y-3">
         {(short ? open.slice(0, 4) : open).map((c) => (
           <li key={c.id} className="flex gap-2.5">{icon[c.level]}<div><strong className="font-semibold">{c.label}</strong><p className="text-sm text-soft">{c.detail}</p></div></li>
@@ -68,7 +68,7 @@ export function Preview({ name, headline, body }: { name: string; headline: stri
     <div>
       <div className="rounded-xl border bg-card p-4">
         <div className="flex items-center gap-3">
-          <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-mint font-display font-bold text-leaf">{name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
+          <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-paper-pink font-display font-bold text-ink">{name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
           <div className="min-w-0"><p className="truncate font-semibold">{name}</p><p className="truncate text-sm text-soft">{headline || "Your headline"}</p></div>
         </div>
         <p dir="auto" className="mt-3 whitespace-pre-wrap break-words">{f.shown || <span className="text-soft">Your post shows up here.</span>}{f.hidden && <span className="text-soft"> …more</span>}</p>

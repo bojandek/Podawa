@@ -52,7 +52,7 @@ export function RateTool() {
         ))}
       </div>
       <div aria-live="polite">
-        <p className="font-display text-6xl font-extrabold tabular-nums tracking-tight">{rate === null ? "0%" : `${rate.toFixed(rate < 10 ? 2 : 1)}%`}</p>
+        <p className="font-display text-6xl font-extrabold tracking-tight">{rate === null ? "0%" : `${rate.toFixed(rate < 10 ? 2 : 1)}%`}</p>
         <p className="mt-2 text-soft">Reactions, comments and reposts divided by impressions. Compare it with your own past posts, because audiences of different sizes behave differently.</p>
         <p className="mt-4"><Link className="link" href="/signup">Track this for every post</Link></p>
       </div>
