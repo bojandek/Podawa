@@ -1,0 +1,150 @@
+/** Ordered, append-only. Never edit an entry that has shipped; add a new one. */
+export const migrations: { id: string; sql: string }[] = [
+  {
+    id: "0001_init",
+    sql: `
+create table users (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  name text not null,
+  password_hash text not null,
+  created_at timestamptz not null default now()
+);
+create table sessions (
+  token_hash text primary key,
+  user_id uuid not null references users on delete cascade,
+  expires_at timestamptz not null
+);
+create table login_attempts (
+  key text not null,
+  at timestamptz not null default now()
+);
+create index on login_attempts (key, at);
+
+create table workspaces (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  plan text not null default 'free' check (plan in ('free','solo','pro','agency')),
+  approval_policy text not null default 'team' check (approval_policy in ('team','owner_or_client')),
+  created_at timestamptz not null default now()
+);
+create table memberships (
+  workspace_id uuid not null references workspaces on delete cascade,
+  user_id uuid not null references users on delete cascade,
+  role text not null check (role in ('owner','editor','client')),
+  created_at timestamptz not null default now(),
+  primary key (workspace_id, user_id)
+);
+create table invites (
+  token_hash text primary key,
+  workspace_id uuid not null references workspaces on delete cascade,
+  role text not null check (role in ('editor','client')),
+  expires_at timestamptz not null,
+  used_at timestamptz
+);
+
+create table authors (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces on delete cascade,
+  name text not null,
+  headline text not null default '',
+  timezone text not null default 'Europe/Sarajevo',
+  voice jsonb not null default '{}',
+  linkedin_sub text,
+  linkedin_token text,
+  linkedin_expires_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index on authors (workspace_id);
+
+create table posts (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces on delete cascade,
+  author_id uuid not null references authors on delete cascade,
+  body text not null default '',
+  topic text not null default '',
+  status text not null default 'draft'
+    check (status in ('draft','in_review','approved','scheduled','publishing','needs_manual','published','failed')),
+  source text not null default 'app' check (source in ('app','import')),
+  ai_assisted boolean not null default false,
+  version int not null default 1,
+  approved_version int,
+  approved_by uuid references users on delete set null,
+  review_note text not null default '',
+  scheduled_at timestamptz,
+  claimed_at timestamptz,
+  published_at timestamptz,
+  url text,
+  last_error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index on posts (workspace_id, updated_at desc);
+create index on posts (status, scheduled_at);
+create unique index posts_url_per_workspace on posts (workspace_id, url) where url is not null;
+
+create table metrics (
+  post_id uuid primary key references posts on delete cascade,
+  impressions int not null check (impressions >= 0),
+  reactions int not null default 0 check (reactions >= 0),
+  comments int not null default 0 check (comments >= 0),
+  reposts int not null default 0 check (reposts >= 0),
+  updated_at timestamptz not null default now()
+);
+
+create table ideas (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces on delete cascade,
+  title text not null,
+  topic text not null default '',
+  created_at timestamptz not null default now()
+);
+create index on ideas (workspace_id);
+
+create table ai_usage (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces on delete cascade,
+  kind text not null,
+  at timestamptz not null default now()
+);
+create index on ai_usage (workspace_id, at);
+
+create table circles (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  about text not null default '',
+  invite_code text not null unique,
+  created_by uuid not null references users on delete cascade,
+  created_at timestamptz not null default now()
+);
+create table circle_members (
+  circle_id uuid not null references circles on delete cascade,
+  user_id uuid not null references users on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (circle_id, user_id)
+);
+create table circle_drafts (
+  id uuid primary key default gen_random_uuid(),
+  circle_id uuid not null references circles on delete cascade,
+  post_id uuid not null references posts on delete cascade,
+  shared_by uuid not null references users on delete cascade,
+  author_name text not null,
+  body text not null,
+  question text not null default '',
+  reading_url text,
+  shared_at timestamptz not null default now()
+);
+create index on circle_drafts (circle_id, shared_at desc);
+create index on circle_drafts (post_id);
+create table feedback (
+  id uuid primary key default gen_random_uuid(),
+  draft_id uuid not null references circle_drafts on delete cascade,
+  user_id uuid not null references users on delete cascade,
+  would_read boolean not null,
+  body text not null,
+  created_at timestamptz not null default now(),
+  unique (draft_id, user_id)
+);
+`,
+  },
+];

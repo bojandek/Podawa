@@ -1,0 +1,52 @@
+@import "tailwindcss";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/instrument-sans";
+
+@theme {
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-page: #f3f6f4;
+  --color-card: #ffffff;
+  --color-ink: #12241c;
+  --color-soft: #4f6058;
+  --color-line: #d5ded8;
+  --color-leaf: #0a5c43;
+  --color-leaf-dark: #074634;
+  --color-mint: #e2efe8;
+  --color-pen: #dcf25c;
+  --color-amber: #8a4b06;
+  --color-amber-wash: #fdf0d8;
+  --color-red: #a8261b;
+  --color-red-wash: #fce8e5;
+}
+
+@layer base {
+  * { border-color: var(--color-line); }
+  html { background: var(--color-page); color: var(--color-ink); scroll-behavior: smooth; }
+  body { font-family: var(--font-sans); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; line-height: 1.12; text-wrap: balance; }
+  button, summary, select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-leaf); outline-offset: 2px; }
+  ::selection { background: var(--color-pen); }
+}
+
+@layer components {
+  .card { @apply rounded-xl border bg-card; }
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold transition-colors duration-150 disabled:opacity-55; }
+  .btn-main { @apply bg-leaf text-white hover:bg-leaf-dark; }
+  .btn-plain { @apply border bg-card hover:bg-mint; }
+  .btn-quiet { @apply px-3 text-leaf hover:bg-mint; }
+  .btn-red { @apply border bg-card text-red hover:bg-red-wash; }
+  .field { @apply block min-h-11 w-full rounded-lg border border-[#93a39a] bg-card px-3 py-2 text-base text-ink placeholder:text-[#66766d]; }
+  .label { @apply mb-1 block text-sm font-semibold; }
+  .hint { @apply text-sm text-soft; }
+  .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-sm font-medium; }
+  .link { @apply font-semibold text-leaf underline decoration-1 underline-offset-4 hover:decoration-2; }
+  /* A felt-tip highlighter: the one decorative idea in the product. */
+  .pen { background: linear-gradient(transparent 12%, var(--color-pen) 12%, var(--color-pen) 90%, transparent 90%); color: inherit; border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

@@ -1,0 +1,203 @@
+import { mustEdit } from "./accounts";
+import { coach } from "./coach";
+import { cleanLinkedInUrl, type ImportRow } from "./csv";
+import { getDb, type Db } from "./db";
+import { UserError } from "./errors";
+import { plans } from "./plans";
+import type { Ctx, Post } from "./types";
+
+const SELECT = `select p.*, a.name author_name, a.headline author_headline, a.timezone,
+  m.impressions, m.reactions, m.comments, m.reposts
+  from posts p join authors a on a.id = p.author_id left join metrics m on m.post_id = p.id`;
+
+export const listPosts = async (ctx: Ctx, limit = 200) =>
+  (await getDb()).q<Post>(`${SELECT} where p.workspace_id = $1 order by p.updated_at desc limit $2`, [ctx.workspace.id, limit]);
+
+export const listScheduledBetween = async (ctx: Ctx, from: Date, to: Date) =>
+  (await getDb()).q<Post>(
+    `${SELECT} where p.workspace_id = $1 and coalesce(p.published_at, p.scheduled_at) >= $2 and coalesce(p.published_at, p.scheduled_at) < $3
+     order by coalesce(p.published_at, p.scheduled_at)`, [ctx.workspace.id, from, to]);
+
+export async function getPost(ctx: Ctx, id: string, db?: Db, lock = false) {
+  const [p] = await (db ?? (await getDb())).q<Post>(`${SELECT} where p.workspace_id = $1 and p.id::text = $2 ${lock ? "for update of p" : ""}`, [ctx.workspace.id, id]);
+  if (!p) throw new UserError("That post does not exist.");
+  return p;
+}
+
+export function mayApprove(ctx: Ctx) {
+  return ctx.role !== "editor" || ctx.workspace.approval_policy === "team";
+}
+
+export async function createPost(ctx: Ctx, authorId: string, body = "", topic = "", ai = false) {
+  mustEdit(ctx);
+  const [p] = await (await getDb()).q<{ id: string }>(
+    `insert into posts (workspace_id, author_id, body, topic, ai_assisted)
+     select workspace_id, id, $3, $4, $5 from authors where workspace_id = $1 and id::text = $2 returning id`,
+    [ctx.workspace.id, authorId, body, topic.slice(0, 60), ai]);
+  if (!p) throw new UserError("Choose an author first.");
+  return p.id;
+}
+
+const LOCKED = new Set(["publishing", "published"]);
+
+/** Changing the text makes a new version, which drops any approval and takes the post off the schedule. */
+export async function savePost(ctx: Ctx, id: string, input: { body: string; topic: string; version: number; ai?: boolean }) {
+  mustEdit(ctx);
+  if (input.body.length > 10_000) throw new UserError("That is far longer than a LinkedIn post can be.");
+  const db = await getDb();
+  return db.tx(async (t) => {
+    const p = await getPost(ctx, id, t, true);
+    if (LOCKED.has(p.status)) throw new UserError("This post is already published, so its text is locked.");
+    if (p.version !== input.version) throw new UserError("Someone else changed this post. Reload to see their version.");
+    const changed = p.body !== input.body;
+    const [r] = await t.q<{ version: number; status: string }>(
+      `update posts set body = $2, topic = $3, ai_assisted = ai_assisted or $4, updated_at = now(),
+         version = version + $5::int,
+         status = case when $5::int = 1 then 'draft' else status end,
+         approved_version = case when $5::int = 1 then null else approved_version end,
+         approved_by = case when $5::int = 1 then null else approved_by end
+       where id = $1 returning version, status`,
+      [p.id, input.body, input.topic.trim().slice(0, 60), input.ai ?? false, changed ? 1 : 0]);
+    return r!;
+  });
+}
+
+function mustBeReady(body: string) {
+  const { blockers } = coach(body);
+  if (blockers.length) throw new UserError(blockers[0]!);
+}
+
+export async function requestReview(ctx: Ctx, id: string, version: number) {
+  mustEdit(ctx);
+  const p = await getPost(ctx, id);
+  mustBeReady(p.body);
+  const done = await (await getDb()).q(
+    "update posts set status = 'in_review', review_note = '', updated_at = now() where id = $1 and version = $2 and status in ('draft','failed') returning id", [p.id, version]);
+  if (!done.length) throw new UserError("This post changed in the meantime. Reload and try again.");
+}
+
+export async function approve(ctx: Ctx, id: string, version: number) {
+  if (!mayApprove(ctx)) throw new UserError("In this workspace the owner or the client approves posts.");
+  const p = await getPost(ctx, id);
+  mustBeReady(p.body);
+  // The version pins approval to the exact text the person had on screen.
+  const done = await (await getDb()).q(
+    `update posts set status = 'approved', approved_version = version, approved_by = $3, review_note = '', updated_at = now()
+     where id = $1 and version = $2 and status in ('draft','in_review','failed') returning id`, [p.id, version, ctx.user.id]);
+  if (!done.length) throw new UserError("The text changed after you opened it. Reload and read it again before approving.");
+}
+
+export async function askForChanges(ctx: Ctx, id: string, note: string) {
+  if (!mayApprove(ctx)) throw new UserError("In this workspace the owner or the client reviews posts.");
+  if (!note.trim()) throw new UserError("Say what should change.");
+  const p = await getPost(ctx, id);
+  const done = await (await getDb()).q(
+    "update posts set status = 'draft', approved_version = null, approved_by = null, review_note = $2, updated_at = now() where id = $1 and status in ('in_review','approved') returning id",
+    [p.id, note.trim().slice(0, 1000)]);
+  if (!done.length) throw new UserError("This post is not waiting for approval any more.");
+}
+
+export async function schedule(ctx: Ctx, id: string, at: Date, now = new Date()) {
+  mustEdit(ctx);
+  if (at.getTime() < now.getTime() - 60_000) throw new UserError("Pick a time in the future.");
+  if (at.getTime() > now.getTime() + 366 * 86_400_000) throw new UserError("Pick a time within the next year.");
+  const max = plans[ctx.workspace.plan].scheduled;
+  await (await getDb()).tx(async (t) => {
+    await t.q("select 1 from workspaces where id = $1 for update", [ctx.workspace.id]);
+    const p = await getPost(ctx, id, t, true);
+    if (!["approved", "scheduled"].includes(p.status) || p.approved_version !== p.version) throw new UserError("Approve this version before scheduling it.");
+    if (Number.isFinite(max)) {
+      const [{ n } = { n: 0 }] = await t.q<{ n: number }>(
+        `select count(*)::int n from posts where workspace_id = $1 and id <> $2 and source = 'app'
+         and status in ('scheduled','publishing','needs_manual','published')
+         and date_trunc('month', scheduled_at) = date_trunc('month', $3::timestamptz)`, [ctx.workspace.id, p.id, at]);
+      if (n >= max) throw new UserError(`Your plan includes ${max} scheduled posts a month. Upgrade to schedule more.`);
+    }
+    await t.q("update posts set status = 'scheduled', scheduled_at = $2, last_error = null, updated_at = now() where id = $1", [p.id, at]);
+  });
+}
+
+export async function unschedule(ctx: Ctx, id: string) {
+  mustEdit(ctx);
+  const p = await getPost(ctx, id);
+  const done = await (await getDb()).q(
+    "update posts set status = 'approved', scheduled_at = null, updated_at = now() where id = $1 and status in ('scheduled','needs_manual') returning id", [p.id]);
+  if (!done.length) throw new UserError("This post is already being published.");
+}
+
+export async function markPublished(ctx: Ctx, id: string, rawUrl: string) {
+  mustEdit(ctx);
+  const url = rawUrl.trim() ? cleanLinkedInUrl(rawUrl.trim()) : null;
+  if (rawUrl.trim() && !url) throw new UserError("Paste the link to the post itself, from linkedin.com.");
+  const p = await getPost(ctx, id);
+  const db = await getDb();
+  if (url && (await db.q("select 1 from posts where workspace_id = $1 and url = $2 and id <> $3", [ctx.workspace.id, url, p.id])).length)
+    throw new UserError("Another post here already uses that link.");
+  // Also adds a link later to a post that was marked as published without one.
+  const done = await db.q(
+    `update posts set status = 'published', published_at = coalesce(published_at, now()), url = coalesce($2, url), last_error = null, updated_at = now()
+     where id = $1 and (status in ('needs_manual','approved','scheduled','published') or (status = 'failed' and approved_version = version)) returning id`, [p.id, url]);
+  if (!done.length) throw new UserError("Approve the post before marking it as published.");
+}
+
+export async function deletePost(ctx: Ctx, id: string) {
+  mustEdit(ctx);
+  const p = await getPost(ctx, id);
+  const done = await (await getDb()).q("delete from posts where id = $1 and status <> 'publishing' returning id", [p.id]);
+  if (!done.length) throw new UserError("This post is being published right now.");
+}
+
+export async function saveMetrics(ctx: Ctx, id: string, m: { impressions: number; reactions: number; comments: number; reposts: number }) {
+  mustEdit(ctx);
+  if (Object.values(m).some((n) => !Number.isInteger(n) || n < 0 || n > 2_000_000_000)) throw new UserError("Use whole numbers, zero or more.");
+  const p = await getPost(ctx, id);
+  if (p.status !== "published") throw new UserError("Numbers can be added once the post is published.");
+  await upsertMetrics(await getDb(), p.id, m);
+}
+
+const upsertMetrics = (db: Db, id: string, m: { impressions: number; reactions: number; comments: number; reposts: number }) =>
+  db.q(`insert into metrics (post_id, impressions, reactions, comments, reposts) values ($1,$2,$3,$4,$5)
+        on conflict (post_id) do update set impressions = $2, reactions = $3, comments = $4, reposts = $5, updated_at = now()`,
+    [id, m.impressions, m.reactions, m.comments, m.reposts]);
+
+/** Matches on the post link, so importing the same file twice updates numbers and never duplicates posts. */
+export async function importMetrics(ctx: Ctx, authorId: string, rows: ImportRow[]) {
+  mustEdit(ctx);
+  if (rows.length > 2000) throw new UserError("Import up to 2,000 posts at a time.");
+  return (await getDb()).tx(async (t) => {
+    const [a] = await t.q("select id from authors where workspace_id = $1 and id::text = $2", [ctx.workspace.id, authorId]);
+    if (!a) throw new UserError("Choose an author first.");
+    let added = 0;
+    for (const r of rows) {
+      const [old] = await t.q<{ id: string }>("select id from posts where workspace_id = $1 and url = $2", [ctx.workspace.id, r.url]);
+      let id = old?.id;
+      if (id) {
+        if (r.topic) await t.q("update posts set topic = $2 where id = $1", [id, r.topic]);
+      } else {
+        const [n] = await t.q<{ id: string }>(
+          `insert into posts (workspace_id, author_id, body, topic, status, source, published_at, url)
+           values ($1,$2,$3,$4,'published','import',$5,$6) returning id`, [ctx.workspace.id, authorId, r.text, r.topic, r.date, r.url]);
+        id = n!.id;
+        added++;
+      }
+      await upsertMetrics(t, id, r);
+    }
+    return { added, updated: rows.length - added };
+  });
+}
+
+export const listIdeas = async (ctx: Ctx) =>
+  (await getDb()).q<{ id: string; title: string; topic: string }>("select id, title, topic from ideas where workspace_id = $1 order by created_at desc limit 100", [ctx.workspace.id]);
+
+export async function addIdeas(ctx: Ctx, ideas: { title: string; topic: string }[]) {
+  mustEdit(ctx);
+  const db = await getDb();
+  for (const i of ideas) {
+    if (!i.title.trim()) throw new UserError("Write the idea first.");
+    await db.q("insert into ideas (workspace_id, title, topic) values ($1,$2,$3)", [ctx.workspace.id, i.title.trim().slice(0, 300), i.topic.trim().slice(0, 60)]);
+  }
+}
+export async function deleteIdea(ctx: Ctx, id: string) {
+  mustEdit(ctx);
+  await (await getDb()).q("delete from ideas where workspace_id = $1 and id::text = $2", [ctx.workspace.id, id]);
+}
