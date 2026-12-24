@@ -20,6 +20,10 @@ services:
         generateValue: true
       - key: OPENROUTER_API_KEY
         sync: false
+      # While testing: free AI models that may train on drafts. The app says so.
+      # Remove this before the first customers.
+      - key: AI_TRAINING
+        value: allow
 databases:
   - name: pinkdraft-db
     region: frankfurt
