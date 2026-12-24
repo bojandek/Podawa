@@ -42,7 +42,7 @@ After the first deploy, register these addresses, with your own domain once you 
 
 Any other host that runs Node all the time and has PostgreSQL works too: `npm ci && npm run build`, then `npm start` with `APP_URL`, `APP_SECRET` and `DATABASE_URL`. A host that puts the app to sleep is no good, because posts would not go out on time.
 
-Tables are created at first start. The web server publishes due posts and sends email. When traffic grows, run more copies, or set `PUBLISHER=worker` and run `npm run worker` as its own process: each post is claimed once. `/api/health` answers 200 while the server reaches its database.
+Tables are created at first start. The web server publishes due posts and sends email. Pictures live in the database, up to 50 MB for a free workspace and 500 MB for a paid one, so watch the disk as customers arrive. When traffic grows, run more copies, or set `PUBLISHER=worker` and run `npm run worker` as its own process: each post is claimed once. `/api/health` answers 200 while the server reaches its database.
 
 ## Checks
 
@@ -55,6 +55,7 @@ TEST_DATABASE_URL=postgres://… npm test   # same tests on real PostgreSQL; emp
 ## Rules the product keeps
 
 - A person approves the exact text before it is scheduled. Any edit cancels the approval.
+- Pictures and their descriptions are part of the version, so changing one cancels the approval too.
 - If LinkedIn gives no clear answer, the post is never sent again automatically. A person checks first.
 - The plan always follows what Paddle says about the subscription. Webhooks only trigger a fresh look, so late or repeated ones do no harm.
 - No automated likes, comments, follows or visits, and no use of LinkedIn sessions or cookies.
@@ -63,7 +64,7 @@ TEST_DATABASE_URL=postgres://… npm test   # same tests on real PostgreSQL; emp
 
 ## Where things are
 
-- `src/lib`: rules and data. `posts.ts` approval and scheduling, `publisher.ts` the queue, `linkedin.ts` the API, `coach.ts` the writing checks, `ai.ts` the prompts, `llm.ts` the models and their backups, `plans.ts` limits and prices, `billing.ts` paid plans, `mail.ts` the email queue, `notify.ts` who hears about what.
+- `src/lib`: rules and data. `posts.ts` approval and scheduling, `images.ts` pictures, `diff.ts` the comparison in History, `publisher.ts` the queue, `linkedin.ts` the API, `coach.ts` the writing checks, `ai.ts` the prompts, `llm.ts` the models and their backups, `plans.ts` limits and prices, `billing.ts` paid plans, `mail.ts` the email queue, `notify.ts` who hears about what.
 - `src/app`: pages and server actions. `src/components`: interface.
 
 The layout follows the Swiss style, contrast and form guidance from [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) (MIT). No code from it is included.

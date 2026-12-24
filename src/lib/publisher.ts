@@ -1,5 +1,5 @@
 import { getDb } from "./db";
-import { publish } from "./linkedin";
+import { publish, type Picture } from "./linkedin";
 import { drainMail } from "./mail";
 import { notify } from "./notify";
 
@@ -36,7 +36,8 @@ export async function tick(): Promise<number> {
       await set("needs_manual", "The LinkedIn connection expired. Post this one by hand, then reconnect in Settings.");
       continue;
     }
-    const r = await publish(job.linkedin_sub, job.linkedin_token, job.body);
+    const pics = await db.q<Picture>("select mime, data, alt from post_images where post_id = $1 order by created_at, id", [job.id]);
+    const r = await publish(job.linkedin_sub, job.linkedin_token, job.body, pics);
     if (r.kind === "published") {
       await db.q("update posts set status = 'published', published_at = now(), url = $2, last_error = null, updated_at = now() where id = $1",
         [job.id, r.urn ? `https://www.linkedin.com/feed/update/${r.urn}` : null]);

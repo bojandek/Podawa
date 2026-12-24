@@ -3,12 +3,13 @@ import { firstLine, Head, paper, StatusChip } from "@/components/ui";
 import { listAuthors } from "@/lib/accounts";
 import { listScheduledBetween } from "@/lib/posts";
 import { requireCtx } from "@/lib/session";
-import { DAYS, toLocalInput } from "@/lib/time";
+import { DAYS, isFree, slotsBetween, toLocalInput } from "@/lib/time";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 export default async function Calendar({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const ctx = await requireCtx();
-  const tz = (await listAuthors(ctx))[0]?.timezone ?? "UTC";
+  const authors = await listAuthors(ctx);
+  const tz = authors[0]?.timezone ?? "UTC";
   const today = toLocalInput(new Date(), tz).slice(0, 10);
   const asked = (await searchParams).month;
   const month = asked && /^20\d{2}-(0[1-9]|1[0-2])$/.test(asked) ? asked : today.slice(0, 7);
@@ -22,6 +23,10 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
   const posts = await listScheduledBetween(ctx, new Date(begin.getTime() - 86_400_000), new Date(begin.getTime() + (weeks * 7 + 1) * 86_400_000));
   const on = (d: string) => posts.filter((p) => toLocalInput((p.published_at ?? p.scheduled_at)!, tz).slice(0, 10) === d);
   const time = (p: (typeof posts)[number]) => toLocalInput((p.published_at ?? p.scheduled_at)!, tz).slice(11);
+  const end = new Date(begin.getTime() + (weeks * 7 + 1) * 86_400_000);
+  const open = authors.flatMap((a) => slotsBetween(a.slots, a.timezone, new Date(Math.max(Date.now(), begin.getTime() - 86_400_000)), end)
+    .filter((at) => isFree(at, posts.filter((p) => p.author_id === a.id && ["scheduled", "publishing"].includes(p.status)).map((p) => p.scheduled_at!)))
+    .map((at) => ({ key: `${a.id}${at.getTime()}`, local: toLocalInput(at, tz), who: authors.length > 1 ? a.name : "" })));
   const busy = days.filter((d) => d.startsWith(month) && on(d).length);
   const long = (d: string) => new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(d));
   return (
@@ -35,6 +40,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
           <div key={d} className={`min-h-28 min-w-0 p-1.5 ${d.startsWith(month) ? "bg-card" : "bg-page"}`}>
             <span className={`inline-grid size-7 place-items-center rounded-md text-sm tabular-nums ${d === today ? "bg-ink font-bold text-white" : "text-soft"}`}>{Number(d.slice(8))}</span>
             {on(d).map((p) => <Link key={p.id} href={`/app/write/${p.id}`} className={`mt-1 block rounded-md px-1.5 py-1 text-sm hover:underline ${paper[p.status]}`}><span className="font-semibold tabular-nums">{time(p)}</span> <span className="line-clamp-2">{firstLine(p.body)}</span></Link>)}
+            {open.filter((o) => o.local.startsWith(d)).map((o) => <p key={o.key} className="mt-1 rounded-md border border-dashed border-edge px-1.5 py-0.5 text-sm text-soft"><span className="font-semibold tabular-nums">{o.local.slice(11)}</span> free{o.who && <span className="block truncate">{o.who}</span>}</p>)}
           </div>
         ))}
       </div>

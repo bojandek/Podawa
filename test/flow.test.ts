@@ -4,7 +4,8 @@ import type { Db } from "@/lib/db";
 import type { Ctx } from "@/lib/types";
 
 // Empties the tables, so point TEST_DATABASE_URL only at a throwaway database.
-let calls: { headers: Record<string, unknown>; body: string }[] = [];
+let calls: { headers: Record<string, unknown>; body: string; url: string; method: string }[] = [];
+let refuse = "";
 let answer: { status: number; headers?: Record<string, string>; body?: string } | "drop" = { status: 201 };
 let server: Server;
 let db: Db;
@@ -43,7 +44,9 @@ beforeAll(async () => {
   server = createServer((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d)).on("end", () => {
-      calls.push({ headers: req.headers, body });
+      calls.push({ headers: req.headers, body, url: req.url!, method: req.method! });
+      if (req.url!.startsWith("/rest/images")) return void res.end(JSON.stringify({ value: { uploadUrl: `${process.env.LINKEDIN_API_BASE}/up/${calls.length}`, image: `urn:li:image:${calls.length}` } }));
+      if (req.url!.startsWith("/up/")) return void res.writeHead(refuse ? 400 : 201).end();
       if (answer === "drop") return void req.socket.destroy();
       res.writeHead(answer.status, { "x-restli-id": "urn:li:share:77", "content-type": "application/json", ...answer.headers }).end(answer.body ?? "");
     });
@@ -66,6 +69,7 @@ afterAll(async () => { server.close(); await db.close(); });
 beforeEach(async () => {
   calls = [];
   answer = { status: 201 };
+  refuse = "";
   await db.exec("delete from circles; delete from workspaces; delete from users; delete from login_attempts;");
   ana = await newUser("ana@example.com");
   ben = await newUser("ben@example.com");
@@ -223,5 +227,90 @@ describe("import", () => {
     expect(await P.importMetrics(ana, a!.id, [row])).toEqual({ added: 1, updated: 0 });
     expect(await P.importMetrics(ana, a!.id, [{ ...row, impressions: 99 }])).toEqual({ added: 0, updated: 1 });
     expect((await P.listPosts(ana)).map((p) => p.impressions)).toEqual([99]);
+  });
+});
+
+/** The first bytes of a PNG: enough to read its size. */
+const png = (w = 40, h = 30) => { const b = Buffer.alloc(64); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); b.write("IHDR", 12); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
+
+describe("pictures", () => {
+  it("count as part of what was approved", async () => {
+    const P = await mod.posts(), I = await import("@/lib/images");
+    const id = await newPost(ana);
+    await P.approve(ana, id, 1);
+    const { version } = await I.addImage(ana, id, 1, png());
+    const p = await P.getPost(ana, id);
+    expect(p).toMatchObject({ status: "draft", approved_version: null, version: 2, images: [{ width: 40, height: 30, alt: "" }] });
+    await expect(I.addImage(ana, id, 1, png())).rejects.toThrow(/Someone else/);
+    await expect(I.addImage(ana, id, version, Buffer.from("<svg onload=alert(1)>                "))).rejects.toThrow(/JPG or PNG/);
+    await expect(I.addImage(ana, id, version, png(9000, 9000))).rejects.toThrow(/more pixels/);
+    await expect(I.addImage({ ...ana, role: "client" }, id, version, png())).rejects.toThrow(/read and approve/);
+    expect(await I.openImage(ben, p.images[0]!.id)).toBeNull();
+    expect(Buffer.from((await I.openImage(ana, p.images[0]!.id))!.data).equals(png())).toBe(true);
+  });
+  it("reads the size of a JPG", async () => {
+    const { readImage } = await import("@/lib/images");
+    expect(readImage(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, 0xc0, 0, 11, 8, 0, 30, 0, 40, 3, 0, 0]))).toEqual({ mime: "image/jpeg", width: 40, height: 30 });
+    expect(readImage(Uint8Array.from([0xff, 0xd8, 0xff]))).toBeNull();
+  });
+  it("go to LinkedIn before the post, and stop it when one is refused", async () => {
+    const P = await mod.posts(), I = await import("@/lib/images"), { tick } = await mod.publisher();
+    await connect(ana);
+    for (const n of [1, 2]) {
+      calls = [];
+      answer = { status: 201, headers: { "x-restli-id": `urn:li:share:${n}` } };
+      const id = await newPost(ana);
+      let v = 1;
+      for (let i = 0; i < n; i++) v = (await I.addImage(ana, id, v, png())).version;
+      v = (await I.describeImage(ana, id, v, (await P.getPost(ana, id)).images[0]!.id, "A checklist on a wall")).version;
+      await P.approve(ana, id, v); await P.schedule(ana, id, new Date()); await tick();
+      expect((await P.getPost(ana, id)).status).toBe("published");
+      expect(calls.filter((c) => c.method === "PUT")).toHaveLength(n);
+      const { content } = JSON.parse(calls.at(-1)!.body);
+      const first = { id: expect.stringMatching(/^urn:li:image:/), altText: "A checklist on a wall" };
+      expect(content).toEqual(n === 1 ? { media: first } : { multiImage: { images: [first, { id: expect.stringMatching(/^urn:li:image:/) }] } });
+    }
+    calls = []; refuse = "yes";
+    const id = await newPost(ana);
+    await P.approve(ana, id, (await I.addImage(ana, id, 1, png())).version); await P.schedule(ana, id, new Date()); await tick();
+    expect(await P.getPost(ana, id)).toMatchObject({ status: "failed", last_error: expect.stringMatching(/nothing was posted/) });
+    expect(calls.some((c) => c.url === "/rest/posts")).toBe(false);
+  });
+});
+
+describe("history", () => {
+  it("keeps every text somebody read, and not every pause in typing", async () => {
+    const P = await mod.posts();
+    const id = await newPost(ana);
+    let version = 1;
+    const write = async (body: string, ai = false) => { version = (await P.savePost(ana, id, { body, topic: "", version, ai })).version; };
+    await write("Two."); await write("Three.");
+    expect((await P.listHistory(ana, id)).map((h) => h.body)).toEqual([BODY]);
+    await P.approve(ana, id, version);
+    await write("Four."); await write("Five, by the AI.", true);
+    expect((await P.listHistory(ana, id)).map((h) => [h.body, h.status])).toEqual([["Four.", "draft"], ["Three.", "approved"], [BODY, "draft"]]);
+    expect(await P.listHistory(ben, id)).toEqual([]);
+    // A new picture or a "please change this" also ends an approval, and the approved text must survive that.
+    await P.approve(ana, id, version);
+    version = (await (await import("@/lib/images")).addImage(ana, id, version, png())).version;
+    await write("Six.");
+    expect((await P.listHistory(ana, id))[0]).toMatchObject({ body: "Five, by the AI.", status: "approved" });
+    await P.requestReview(ana, id, version); await P.askForChanges(ana, id, "Shorter."); await write("Seven.");
+    expect((await P.listHistory(ana, id)).slice(0, 2).map((h) => [h.body, h.status])).toEqual([["Six.", "in_review"], ["Five, by the AI.", "approved"]]);
+  });
+});
+
+describe("weekly posting times", () => {
+  it("fill up one after another, in the author's own time zone", async () => {
+    const P = await mod.posts(), A = await mod.accounts();
+    const [a] = await A.listAuthors(ana);
+    const ready = async () => { const id = await newPost(ana); await P.approve(ana, id, 1); return id; };
+    const now = new Date("2027-03-26T12:00:00Z"); // A Friday. Sarajevo changes its clocks that Sunday.
+    await expect(P.schedule(ana, await ready(), "next", now)).rejects.toThrow(/posting times/);
+    await expect(A.saveSlots(ana, a!.id, [{ day: 0, time: "25:00" }])).rejects.toThrow(/09:00/);
+    await A.saveSlots(ana, a!.id, [{ day: 5, time: "09:00" }, { day: 0, time: "09:00" }, { day: 0, time: "09:00" }]);
+    const got = [];
+    for (let i = 0; i < 3; i++) got.push((await P.schedule(ana, await ready(), "next", now)).toISOString());
+    expect(got).toEqual(["2027-03-27T08:00:00.000Z", "2027-03-29T07:00:00.000Z", "2027-04-03T07:00:00.000Z"]);
   });
 });

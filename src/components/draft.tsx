@@ -2,6 +2,7 @@
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { fold, type Check, type Report } from "@/lib/coach";
+import type { PostImage } from "@/lib/types";
 
 /** Splits text into plain and highlighted runs. Overlapping marks merge. */
 function runs(text: string, marks: string[]) {
@@ -62,7 +63,7 @@ export function CoachPanel({ report, short = false }: { report: Report; short?: 
   );
 }
 
-export function Preview({ name, headline, body }: { name: string; headline: string; body: string }) {
+export function Preview({ name, headline, body, images = [] }: { name: string; headline: string; body: string; images?: PostImage[] }) {
   const f = fold(body.trim());
   return (
     <div>
@@ -73,6 +74,12 @@ export function Preview({ name, headline, body }: { name: string; headline: stri
         </div>
         <p dir="auto" className="mt-3 whitespace-pre-wrap break-words">{f.shown || <span className="text-soft">Your post shows up here.</span>}{f.hidden && <span className="text-soft"> …more</span>}</p>
         {f.hidden && <p dir="auto" className="mt-3 whitespace-pre-wrap break-words border-t border-dashed pt-3 text-soft">{body.trim().slice(f.shown.length).trimStart()}</p>}
+        {images.length > 0 && <div className={`-mx-4 -mb-4 mt-4 grid gap-0.5 overflow-hidden ${images.length > 1 ? "grid-cols-2" : ""}`}>{images.slice(0, 4).map((i, n) => (
+          <div key={i.id} className={`relative ${images.length === 3 && n === 0 ? "col-span-2" : ""}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/api/images/${i.id}`} alt={i.alt || `Picture ${n + 1}`} width={i.width} height={i.height} className={`w-full ${images.length > 1 ? "aspect-square object-cover" : "h-auto"}`} />
+            {n === 3 && images.length > 4 && <span className="absolute inset-0 grid place-items-center bg-ink/70 text-3xl font-bold text-white">+{images.length - 4}</span>}
+          </div>))}</div>}
       </div>
       <p className="hint mt-2">{f.hidden ? "Readers see the part above the dashed line first. The exact cut depends on their screen." : "Short enough to show in full."}</p>
     </div>

@@ -1,4 +1,4 @@
-import { addAuthor, changeEmail, changePassword, createInvite, deleteAccount, removeAuthor, removeMember, resendVerification, updateAuthor, updateProfile, updateWorkspace } from "@/app/actions";
+import { addAuthor, changeEmail, changePassword, createInvite, deleteAccount, removeAuthor, removeMember, resendVerification, saveSlots, updateAuthor, updateProfile, updateWorkspace } from "@/app/actions";
 import { PaymentCheck } from "@/components/checkout";
 import { ActionForm, InviteForm, TimezoneField } from "@/components/form";
 import { PlanSection } from "@/components/plan";
@@ -10,6 +10,7 @@ import { linkedinReady } from "@/lib/linkedin";
 import { mailReady } from "@/lib/mail";
 import { plans } from "@/lib/plans";
 import { requireCtx } from "@/lib/session";
+import { DAYS } from "@/lib/time";
 import { emptyVoice, type Author } from "@/lib/types";
 
 const notice: Record<string, [string, boolean]> = {
@@ -82,6 +83,9 @@ function AuthorCard({ a, open, edit, removable }: { a: Author; open: boolean; ed
           <F l="Topics, separated by commas" n="topics" d={v.topics.join(", ")} max={600} /><F l="Words to avoid" n="avoid" d={v.avoid.join(", ")} max={600} />
           <label className="sm:col-span-2"><span className="label">Two or three posts that sound like you</span><textarea name="samples" rows={6} maxLength={8000} defaultValue={v.samples} className="field" /></label>
         </fieldset></ActionForm>
+      <ActionForm action={saveSlots} submit="Save times" button="btn btn-plain" className="mt-6 space-y-4 border-t pt-5"><input type="hidden" name="id" value={a.id} />
+        <div><h3 className="text-lg font-bold">Weekly posting times</h3><p className="hint">Approved posts go to the next free one. Several a day are fine: 09:00, 16:30</p></div>
+        <fieldset disabled={!edit} className="grid grid-cols-2 gap-3 sm:grid-cols-4">{DAYS.map((d, i) => <label key={d} className="block"><span className="label">{d}</span><input name={`day${i}`} defaultValue={a.slots.filter((s) => s.day === i).map((s) => s.time).join(", ")} maxLength={60} className="field tabular-nums" placeholder="None" /></label>)}</fieldset></ActionForm>
       {removable && <ActionForm action={removeAuthor} submit={`Remove ${a.name}`} confirm="Remove with all their posts" busy="Removing" button="btn btn-red" className="mt-6 border-t pt-5"><input type="hidden" name="id" value={a.id} /></ActionForm>}
     </details>
   );

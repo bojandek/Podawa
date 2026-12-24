@@ -4,8 +4,8 @@ import { getDb } from "./db";
 import { UserError } from "./errors";
 import { sendMail } from "./mail";
 import { plans, type PlanId } from "./plans";
-import { validZone } from "./time";
-import type { Author, Ctx, Role, Voice } from "./types";
+import { DAYS, validZone } from "./time";
+import type { Author, Ctx, Role, Slot, Voice } from "./types";
 
 const SESSION_DAYS = 30;
 
@@ -132,8 +132,8 @@ export async function resetPassword(token: string, password: string) {
 
 // The person's own account
 export async function getAccount(ctx: Ctx) {
-  const [u] = await (await getDb()).q<{ verified: boolean; notify: boolean }>("select email_verified_at is not null verified, notify from users where id = $1", [ctx.user.id]);
-  return u ?? { verified: false, notify: true };
+  const [u] = await (await getDb()).q<{ verified: boolean; notify: boolean; steps_hidden: boolean }>("select email_verified_at is not null verified, notify, steps_hidden from users where id = $1", [ctx.user.id]);
+  return u ?? { verified: false, notify: true, steps_hidden: false };
 }
 
 async function confirmPassword(ctx: Ctx, password: string) {
@@ -147,6 +147,10 @@ async function confirmPassword(ctx: Ctx, password: string) {
 export async function updateProfile(ctx: Ctx, name: string, notify: boolean) {
   if (!name.trim()) throw new UserError("Enter your name.");
   await (await getDb()).q("update users set name = $2, notify = $3 where id = $1", [ctx.user.id, name.trim().slice(0, 80), notify]);
+}
+
+export async function hideSteps(ctx: Ctx) {
+  await (await getDb()).q("update users set steps_hidden = true where id = $1", [ctx.user.id]);
 }
 
 export async function changeEmail(ctx: Ctx, emailRaw: string, password: string) {
@@ -183,18 +187,20 @@ export async function changePassword(ctx: Ctx, current: string, next: string) {
 export async function exportData(ctx: Ctx) {
   const db = await getDb(), id = ctx.user.id;
   const own = "workspace_id in (select workspace_id from memberships where user_id = $1 and role = 'owner')";
-  const [account, workspaces, authors, posts, ideas, circles, shared, feedback] = await Promise.all([
+  const [account, workspaces, authors, posts, history, images, ideas, circles, shared, feedback] = await Promise.all([
     db.q("select email, name, created_at, email_verified_at, notify from users where id = $1", [id]),
     db.q("select w.id, w.name, w.plan, w.billing_status, w.created_at, m.role from memberships m join workspaces w on w.id = m.workspace_id where m.user_id = $1", [id]),
-    db.q(`select id, workspace_id, name, headline, timezone, voice, linkedin_sub, linkedin_expires_at, created_at from authors where ${own}`, [id]),
+    db.q(`select id, workspace_id, name, headline, timezone, voice, slots, linkedin_sub, linkedin_expires_at, created_at from authors where ${own}`, [id]),
     db.q(`select p.id, p.workspace_id, p.author_id, p.body, p.topic, p.status, p.ai_assisted, p.review_note, p.scheduled_at, p.published_at, p.url, p.created_at, p.updated_at,
         m.impressions, m.reactions, m.comments, m.reposts from posts p left join metrics m on m.post_id = p.id where p.${own} order by p.created_at`, [id]),
+    db.q(`select h.post_id, h.version, h.body, h.status, h.written_at from post_history h join posts p on p.id = h.post_id where p.${own} order by h.post_id, h.version`, [id]),
+    db.q(`select i.post_id, i.alt, i.mime, encode(i.data, 'base64') data_base64 from post_images i join posts p on p.id = i.post_id where p.${own} order by i.post_id, i.created_at`, [id]),
     db.q(`select workspace_id, title, topic, created_at from ideas where ${own}`, [id]),
     db.q("select c.name, c.about, m.joined_at from circle_members m join circles c on c.id = m.circle_id where m.user_id = $1", [id]),
     db.q("select body, question, reading_url, shared_at from circle_drafts where shared_by = $1", [id]),
     db.q("select would_read, body, created_at from feedback where user_id = $1", [id]),
   ]);
-  return { exported_at: new Date(), account: account[0], workspaces, authors, posts, ideas, circles, shared_drafts: shared, feedback_given: feedback };
+  return { exported_at: new Date(), account: account[0], workspaces, authors, posts, earlier_versions: history, images, ideas, circles, shared_drafts: shared, feedback_given: feedback };
 }
 
 export async function deleteAccount(ctx: Ctx, password: string) {
@@ -299,7 +305,7 @@ export async function updateWorkspace(ctx: Ctx, name: string, policy: string) {
 }
 
 // Authors: the people whose profiles the workspace writes for.
-const AUTHOR_COLS = "id, name, headline, timezone, voice, linkedin_sub, linkedin_expires_at";
+const AUTHOR_COLS = "id, name, headline, timezone, voice, slots, linkedin_sub, linkedin_expires_at";
 export const listAuthors = async (ctx: Ctx) =>
   (await getDb()).q<Author>(`select ${AUTHOR_COLS} from authors where workspace_id = $1 order by created_at`, [ctx.workspace.id]);
 
@@ -340,4 +346,14 @@ export async function updateAuthor(ctx: Ctx, id: string, a: { name: string; head
   await getAuthor(ctx, id);
   await (await getDb()).q("update authors set name=$2, headline=$3, timezone=$4, voice=$5 where id::text = $1",
     [id, a.name.trim().slice(0, 80), a.headline.trim().slice(0, 220), a.timezone, JSON.stringify(a.voice)]);
+}
+
+const PER_DAY = 5;
+export async function saveSlots(ctx: Ctx, id: string, slots: Slot[]) {
+  mustEdit(ctx);
+  const a = await getAuthor(ctx, id);
+  const clean = [...new Map(slots.map((s) => [`${s.day} ${s.time}`, s])).values()].sort((x, y) => x.day - y.day || x.time.localeCompare(y.time));
+  if (clean.some((s) => !Number.isInteger(s.day) || s.day < 0 || s.day > 6 || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.time))) throw new UserError("Write times as 09:00, with commas between them.");
+  if (DAYS.some((_, d) => clean.filter((s) => s.day === d).length > PER_DAY)) throw new UserError(`Pick at most ${PER_DAY} times a day.`);
+  await (await getDb()).q("update authors set slots = $2 where id = $1", [a.id, JSON.stringify(clean)]);
 }

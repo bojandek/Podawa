@@ -53,17 +53,43 @@ export type PublishResult =
   /** No clear answer. The post may be live, so it must never be retried automatically. */
   | { kind: "unknown"; message: string };
 
-export async function publish(sub: string, sealedToken: string, text: string): Promise<PublishResult> {
+export interface Picture { mime: string; data: Uint8Array; alt: string }
+
+/** Sends one picture and returns its LinkedIn id. Nothing is visible to anyone until a post uses it. */
+async function upload(sub: string, headers: Record<string, string>, pic: Picture): Promise<string> {
+  const must = (r: Response) => { if (!r.ok) throw r; return r; };
+  const res = must(await fetch(`${API}/rest/images?action=initializeUpload`, {
+    method: "POST", headers, body: JSON.stringify({ initializeUploadRequest: { owner: `urn:li:person:${sub}` } }), signal: AbortSignal.timeout(20_000),
+  }));
+  const { value } = (await res.json()) as { value: { uploadUrl: string; image: string } };
+  must(await fetch(value.uploadUrl, { method: "PUT", headers: { authorization: headers.authorization!, "content-type": pic.mime }, body: new Uint8Array(pic.data), signal: AbortSignal.timeout(60_000) }));
+  return value.image;
+}
+
+const media = (ids: string[], pics: Picture[]) => {
+  const items = ids.map((id, i) => ({ id, ...(pics[i]!.alt && { altText: pics[i]!.alt }) }));
+  return items.length === 0 ? {} : items.length === 1 ? { content: { media: items[0] } } : { content: { multiImage: { images: items } } };
+};
+
+export async function publish(sub: string, sealedToken: string, text: string, pics: Picture[] = []): Promise<PublishResult> {
+  const headers = {
+    authorization: `Bearer ${unseal(sealedToken)}`,
+    "content-type": "application/json",
+    "linkedin-version": process.env.LINKEDIN_API_VERSION || "202611",
+    "x-restli-protocol-version": "2.0.0",
+  };
+  let ids: string[];
+  try {
+    ids = await Promise.all(pics.map((p) => upload(sub, headers, p)));
+  } catch (e) {
+    if (e instanceof Response && e.status === 401) return { kind: "reconnect" };
+    return { kind: "rejected", message: `LinkedIn did not take the ${pics.length === 1 ? "picture" : "pictures"}, so nothing was posted. You can safely try again.` };
+  }
   let res: Response;
   try {
     res = await fetch(`${API}/rest/posts`, {
       method: "POST",
-      headers: {
-        authorization: `Bearer ${unseal(sealedToken)}`,
-        "content-type": "application/json",
-        "linkedin-version": process.env.LINKEDIN_API_VERSION || "202611",
-        "x-restli-protocol-version": "2.0.0",
-      },
+      headers,
       body: JSON.stringify({
         author: `urn:li:person:${sub}`,
         commentary: toLittleText(text),
@@ -71,6 +97,7 @@ export async function publish(sub: string, sealedToken: string, text: string): P
         distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
         lifecycleState: "PUBLISHED",
         isReshareDisabledByAuthor: false,
+        ...media(ids, pics),
       }),
       signal: AbortSignal.timeout(30_000),
     });

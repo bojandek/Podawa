@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { addIdea, aiIdeas, deleteIdea, newPost } from "@/app/actions";
 import { ActionForm } from "@/components/form";
+import { Steps } from "@/components/steps";
 import { Empty, firstLine, Head } from "@/components/ui";
 import { getAccount, listAuthors } from "@/lib/accounts";
 import { aiReady } from "@/lib/ai";
@@ -17,6 +18,15 @@ export default async function Today() {
   const ctx = await requireCtx();
   const [posts, ideas, circles, authors, account, billing] = await Promise.all([listPosts(ctx), listIdeas(ctx), listCircles(ctx), listAuthors(ctx), getAccount(ctx), getBilling(ctx)]);
   const edit = ctx.role !== "client";
+  const mine = posts.filter((p) => p.source === "app"), a0 = authors[0];
+  const steps = [
+    { done: Boolean(a0?.voice.audience || a0?.voice.tone || a0?.voice.samples), what: "Say who you write for", why: "Two lines about your readers and your tone. AI drafts follow them.", href: "/app/settings#voice" },
+    { done: mine.length > 0, what: "Write a first draft", why: "Two honest sentences are enough. The coach marks what is weak.", href: "/app/write" },
+    { done: circles.some((c) => c.members > 1), what: "Find one honest reader", why: "Start a circle and send its code to someone who will tell you the truth.", href: "/app/circles" },
+    { done: authors.some((a) => a.slots.length > 0), what: "Pick your weekly posting times", why: "Then an approved post takes the next free time with one press.", href: "/app/settings#voice" },
+    { done: mine.some((p) => ["scheduled", "published", "publishing", "needs_manual"].includes(p.status)), what: "Schedule a post", why: "Open a draft, approve the text and pick a time.", href: "/app/write" },
+  ];
+  const guide = edit && !account.steps_hidden && steps.some((s) => !s.done);
   const soon = Date.now() + 7 * 86_400_000;
   const todo: { key: string; href: string; what: string; why: string }[] = [
     ...posts.filter((p) => p.status === "needs_manual").map((p) => ({ key: p.id, href: `/app/write/${p.id}`, what: `Post “${firstLine(p.body)}”`, why: p.last_error ?? "It is time. Copy the text and post it on LinkedIn." })),
@@ -32,6 +42,7 @@ export default async function Today() {
   return (
     <>
       <Head title={`Hello, ${ctx.user.name.split(" ")[0]}`}>{edit && <ActionForm action={newPost} submit="New post" busy="Opening" />}</Head>
+      {guide && <Steps steps={steps} />}
       {!posts.length && todo.every((t) => t.key === "email") ? (
         <Empty title="Start with something that happened this week">
           <p>A question a client asked, a mistake that cost you a day, a decision you changed your mind about. Two sentences are enough to begin.</p>

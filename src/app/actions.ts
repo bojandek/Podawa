@@ -8,12 +8,13 @@ import * as B from "@/lib/billing";
 import * as C from "@/lib/circles";
 import { readMetricsCsv } from "@/lib/csv";
 import { UserError } from "@/lib/errors";
+import { describeImage, removeImage } from "@/lib/images";
 import { appUrl } from "@/lib/linkedin";
 import { isPaid } from "@/lib/plans";
 import * as P from "@/lib/posts";
 import { tick } from "@/lib/publisher";
 import { chooseWorkspace, currentCtx, endSession, requireCtx, startSession } from "@/lib/session";
-import { fromLocalInput } from "@/lib/time";
+import { DAYS, fromLocalInput, pretty } from "@/lib/time";
 import type { Voice } from "@/lib/types";
 
 export interface Result<T = undefined> { error?: string; ok?: string; data?: T }
@@ -96,7 +97,7 @@ export async function postStep(id: string, version: number, step: "review" | "ap
     if (step === "delete") { await P.deletePost(ctx, id); redirect("/app/write"); }
   });
 }
-export async function schedulePost(id: string, local: string | "now") {
+export async function schedulePost(id: string, local: string | "now" | "next") {
   return act(async () => {
     const ctx = await requireCtx();
     if (local === "now") {
@@ -105,11 +106,21 @@ export async function schedulePost(id: string, local: string | "now") {
       const p = await P.getPost(ctx, id);
       return p.status === "published" ? { ok: "Published." } : {};
     }
+    if (local === "next") {
+      const at = await P.schedule(ctx, id, "next");
+      return { ok: `Scheduled for ${pretty(at, (await P.getPost(ctx, id)).timezone)}.` };
+    }
     const at = fromLocalInput(local, (await P.getPost(ctx, id)).timezone);
     if (!at) throw new UserError("Pick a valid date and time.");
     await P.schedule(ctx, id, at);
     return { ok: "Scheduled." };
   });
+}
+export async function dropImage(id: string, version: number, image: string) {
+  return act(async () => ({ data: await removeImage(await requireCtx(), id, version, image) }));
+}
+export async function saveAlt(id: string, version: number, image: string, alt: string) {
+  return act(async () => ({ data: await describeImage(await requireCtx(), id, version, image, alt) }));
 }
 export async function markPublished(id: string, url: string) {
   return act(async () => { await P.markPublished(await requireCtx(), id, url); return { ok: "Marked as published." }; });
@@ -198,6 +209,13 @@ export async function updateAuthor(f: FormData) {
     return { ok: "Saved." };
   });
 }
+export async function saveSlots(f: FormData) {
+  return act(async () => {
+    await A.saveSlots(await requireCtx(), s(f, "id"), DAYS.flatMap((_, day) => list(s(f, `day${day}`)).map((t) => ({ day, time: t.replace(".", ":").padStart(5, "0") }))));
+    return { ok: "Saved." };
+  });
+}
+export async function hideSteps() { return act(async () => A.hideSteps(await requireCtx())); }
 export async function addAuthor(f: FormData) { return act(async () => { await A.addAuthor(await requireCtx(), s(f, "name"), s(f, "timezone")); return { ok: "Author added." }; }); }
 export async function removeAuthor(f: FormData) { return act(async () => A.removeAuthor(await requireCtx(), s(f, "id"))); }
 export async function updateWorkspace(f: FormData) {

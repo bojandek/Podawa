@@ -26,6 +26,8 @@ await A.updateAuthor(me, author!.id, {
   voice: { audience: "Owners of 20 to 100 person factories", tone: "Direct, warm, no hype", topics: ["Onboarding", "Pricing", "Hiring"], avoid: ["synergy"], samples: "", language: "English" },
 });
 
+await A.saveSlots(me, author!.id, [{ day: 1, time: "09:00" }, { day: 3, time: "09:00" }, { day: 4, time: "16:30" }]);
+
 const topics = [["Onboarding", 2600], ["Pricing", 1700], ["Hiring", 1100]] as const;
 const lines = ["The checklist that replaced our first-week meeting", "We raised prices and lost two clients. It was the right call", "I stopped asking candidates about their weaknesses", "Our best trainer is the person who joined last month", "A client asked for a discount. I sent the cost sheet", "Two interviews are enough"];
 await P.importMetrics(me, author!.id, Array.from({ length: 18 }, (_, i) => {

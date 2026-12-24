@@ -189,4 +189,35 @@ alter table workspaces
 `,
   },
   { id: "0004_no_home_region", sql: "alter table authors alter column timezone set default 'UTC';" },
+  {
+    id: "0005_images_history_slots",
+    sql: `
+create table post_images (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references posts on delete cascade,
+  mime text not null check (mime in ('image/jpeg','image/png')),
+  width int not null,
+  height int not null,
+  bytes int not null,
+  data bytea not null,
+  alt text not null default '',
+  created_at timestamptz not null default clock_timestamp()
+);
+create index on post_images (post_id, created_at);
+-- Earlier texts of a post, with the state each one had reached.
+create table post_history (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references posts on delete cascade,
+  version int not null,
+  body text not null,
+  status text not null,
+  written_at timestamptz not null,
+  kept_at timestamptz not null default now()
+);
+create index on post_history (post_id, version desc);
+-- Weekly posting times: [{"day":0,"time":"09:00"}], Monday is 0, in the author's own time zone.
+alter table authors add column slots jsonb not null default '[]';
+alter table users add column steps_hidden boolean not null default false;
+`,
+  },
 ];

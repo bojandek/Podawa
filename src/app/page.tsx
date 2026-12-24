@@ -44,6 +44,9 @@ export default function Home() {
           <Piece className="lg:col-span-7" title="Publish and learn" text="Approved posts go out through LinkedIn's official API. Topics and times are compared by the median, and a best time needs at least three posts behind it.">
             <ol aria-label="Example week" className="grid grid-cols-7 gap-1 sm:gap-2">{week.map(([d, c]) => <li key={d} className="text-center text-sm font-semibold"><span className={`mb-1.5 block h-16 sm:h-20 ${c || "bg-wash"}`} />{d}</li>)}</ol>
           </Piece>
+          <Piece className="lg:col-span-12" stock="var(--color-paper-pink)" title="See what changed since the yes" text="Every text somebody approved is kept. Open the history and the red pencil shows which words are gone and which are new. Bring any of them back with one press.">
+            <p className="max-w-3xl font-display text-xl leading-relaxed sm:text-2xl">The fix was one <del className="decoration-red decoration-2">simple</del> checklist that <del className="decoration-red decoration-2">managers fill in</del> <ins className="bg-ink px-1 text-white no-underline">the new person fills in</ins>.</p>
+          </Piece>
         </div>
       </section>
 

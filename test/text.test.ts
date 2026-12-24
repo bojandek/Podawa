@@ -91,3 +91,15 @@ describe("insights", () => {
     expect(median([1, 2, 3, 10])).toBe(2.5);
   });
 });
+
+describe("diff", () => {
+  it("marks only the words that changed and loses nothing", async () => {
+    const { diff } = await import("@/lib/diff");
+    expect(diff("One old line.\n\nSame end.", "One new line.\n\nSame end.")).toEqual([{ t: "One ", kind: "same" }, { t: "old", kind: "gone" }, { t: "new", kind: "new" }, { t: " line.\n\nSame end.", kind: "same" }]);
+    for (const [a, b] of [["", "x y"], ["x y", ""], ["a b c a b", "b a c b"], ["a  b\tc", "a b\nc"]] as const) {
+      const d = diff(a, b);
+      expect(d.filter((p) => p.kind !== "new").map((p) => p.t).join("")).toBe(a);
+      expect(d.filter((p) => p.kind !== "gone").map((p) => p.t).join("")).toBe(b);
+    }
+  });
+});

@@ -6,17 +6,20 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, us
 import { aiDraft, aiHooks, aiRewrite, markPublished, postStep, saveMetrics, savePost, schedulePost, shareDraft, type Result } from "@/app/actions";
 import { coach } from "@/lib/coach";
 import { pretty } from "@/lib/time";
+import type { OldText } from "@/lib/posts";
 import type { Post } from "@/lib/types";
 import { CoachPanel, MarkedEditor, Preview } from "./draft";
 import { ActionForm, CopyButton, Note } from "./form";
+import { HistoryPanel } from "./history";
+import { Pictures } from "./pictures";
 import { paper, StatusChip } from "./ui";
 
 interface Props {
   post: Post; canEdit: boolean; canApprove: boolean; connected: boolean; linkedinOn: boolean; ai: { ready: boolean; left: number; trains: boolean };
-  circles: { id: string; name: string }[]; suggested: string;
+  circles: { id: string; name: string }[]; suggested: string; free: string | null; history: OldText[]; maxImages: number;
   feedback: { id: string; circle: string; stale: boolean; notes: { user_id: string; name: string; would_read: boolean; body: string }[] }[];
 }
-type Tab = "coach" | "ai" | "circle" | "preview";
+type Tab = "coach" | "ai" | "circle" | "history" | "preview";
 
 export function Editor(p: Props) {
   const { post } = p;
@@ -31,6 +34,7 @@ export function Editor(p: Props) {
   const [note, setNote] = useState<Result<unknown>>({});
   const [pending, start] = useTransition();
   const usedAi = useRef(false);
+  const aiJustNow = useRef(false);
   const dirty = body !== saved.body || topic !== saved.topic;
   const slow = useDeferredValue(body);
   const report = useMemo(() => coach(slow), [slow]);
@@ -41,16 +45,17 @@ export function Editor(p: Props) {
 
   /** Saves one at a time and returns the version on the server, or null when saving failed. */
   const flush = useCallback(async (): Promise<number | null> => {
-    if (inFlight.current) await inFlight.current;
+    while (inFlight.current) await inFlight.current;
     const now = latest.current;
     if (now.body === now.saved.body && now.topic === now.saved.topic) return now.saved.version;
     setState("saving");
     const job = (async () => {
-      const r = await savePost(post.id, { body: now.body, topic: now.topic, version: now.saved.version, ai: usedAi.current })
+      const r = await savePost(post.id, { body: now.body, topic: now.topic, version: now.saved.version, ai: aiJustNow.current })
         .catch((): Result<{ version: number }> => ({ error: "Not saved. Check your connection." }));
       if (r.error || !r.data) { setState("error"); setSaveError(r.error ?? "Not saved."); return null; }
       const next = { body: now.body, topic: now.topic, version: r.data.version };
       latest.current.saved = next;
+      if (latest.current.body === now.body) aiJustNow.current = false;
       setSaved(next); setState("saved"); setSaveError("");
       return r.data.version;
     })();
@@ -60,11 +65,30 @@ export function Editor(p: Props) {
     return v;
   }, [post.id]);
 
+  /** Pictures count as part of the version, so they wait their turn with the saves. Returns what went wrong, or nothing. */
+  const change = useCallback(async (fn: (version: number) => Promise<Result<{ version: number }>>) => {
+    setNote({});
+    if ((await flush()) === null) return "Save the text first.";
+    let error = "";
+    const job = fn(latest.current.saved.version).catch((): Result<{ version: number }> => ({ error: "No connection. Try again." })).then((r) => {
+      if (!r.data) { error = r.error ?? "That did not work. Try again."; return null; }
+      latest.current.saved = { ...latest.current.saved, version: r.data.version };
+      setSaved(latest.current.saved);
+      return r.data.version;
+    });
+    inFlight.current = job;
+    await job;
+    inFlight.current = null;
+    router.refresh();
+    return error;
+  }, [flush, router]);
+
   useEffect(() => {
     if (!dirty || locked) return;
     const t = setTimeout(() => void flush(), 900);
     return () => clearTimeout(t);
   }, [body, topic, dirty, locked, flush]);
+  useEffect(() => { if (dirty) setNote({}); }, [dirty]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -79,10 +103,10 @@ export function Editor(p: Props) {
     router.refresh();
   });
   const step = (s: Parameters<typeof postStep>[2], text = "") => go((v) => postStep(post.id, v, s, text));
-  const use = (text: string) => { usedAi.current = true; setBody(text); };
+  const use = (text: string) => { usedAi.current = aiJustNow.current = true; setBody(text); };
 
   const notes = p.feedback.reduce((n, f) => n + f.notes.length, 0);
-  const tabs: [Tab, string][] = [["coach", "Coach"], ...(locked ? [] : [["ai", "AI"] as [Tab, string]]), ["circle", notes ? `Circle (${notes})` : "Circle"], ["preview", "Preview"]];
+  const tabs: [Tab, string][] = [["coach", "Coach"], ...(locked ? [] : [["ai", "AI"] as [Tab, string]]), ["circle", notes ? `Circle (${notes})` : "Circle"], ["history", "History"], ["preview", "Preview"]];
   // Text on screen that the server has not seen yet is always an unapproved draft.
   const status = body !== saved.body && !locked ? "draft" : post.status;
 
@@ -108,6 +132,8 @@ export function Editor(p: Props) {
             <p className={`text-sm tabular-nums ${report.chars > 3000 ? "font-semibold text-red" : "text-soft"}`}>{report.chars} / 3000 for {post.author_name}</p>
           </div>
 
+          <Pictures postId={post.id} images={post.images} locked={locked} change={change} max={p.maxImages} />
+
           <section aria-label="Publishing" className="card mt-6 p-4 sm:p-5">
             <Publishing {...p} status={status} pending={pending} step={step} go={go} text={body} blockers={report.blockers} />
             <div className="mt-3 empty:hidden"><Note r={note} /></div>
@@ -117,14 +143,15 @@ export function Editor(p: Props) {
         </div>
 
         <div className="min-w-0">
-          <div role="tablist" aria-label="Help" className="mb-5 flex border-b">
+          <div role="tablist" aria-label="Help" className="mb-5 flex overflow-x-auto border-b">
             {tabs.map(([k, t]) => <button key={k} role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls="help-panel" onClick={() => setTab(k)} className={`-mb-px min-h-11 border-b-3 px-3 font-semibold ${tab === k ? "border-ink text-ink" : "border-transparent text-soft hover:text-ink"}`}>{t}</button>)}
           </div>
           <div role="tabpanel" id="help-panel" aria-labelledby={`tab-${tab}`}>
             {tab === "coach" && <CoachPanel report={report} />}
             {tab === "ai" && <AiPanel authorId={post.author_id} body={body} use={use} ai={p.ai} />}
             {tab === "circle" && <CirclePanel {...p} locked={locked} flush={flush} />}
-            {tab === "preview" && <Preview name={post.author_name} headline={post.author_headline} body={body} />}
+            {tab === "history" && <HistoryPanel old={p.history} body={body} timezone={post.timezone} use={locked ? undefined : setBody} />}
+            {tab === "preview" && <Preview name={post.author_name} headline={post.author_headline} body={body} images={post.images} />}
           </div>
         </div>
       </div>
@@ -142,6 +169,7 @@ function Publishing(p: Props & { status: Post["status"]; pending: boolean; text:
   const title = (t: string, d: string) => <><h2 className="text-lg font-semibold">{t}</h2><p className="hint mb-4 mt-0.5">{d}</p></>;
   const manual = (
     <div className="mt-4 flex flex-wrap items-end gap-3 border-t pt-4">
+      {post.images.length > 0 && <p className="w-full text-sm">Press a picture above to save it, then add it to the post on LinkedIn.</p>}
       <CopyButton text={p.text} label="Copy the post" className={status === "needs_manual" ? "btn btn-main" : "btn btn-plain"} />
       <label className="min-w-52 grow"><span className="label">Link to the live post</span><input className="field" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Optional" /></label>
       <button className="btn btn-plain" disabled={pending} onClick={() => p.go(() => markPublished(post.id, url))}>I posted it</button>
@@ -159,7 +187,7 @@ function Publishing(p: Props & { status: Post["status"]; pending: boolean; text:
   if (status === "draft" || status === "in_review" || (status === "failed" && post.approved_version !== post.version)) {
     const waiting = status === "in_review";
     if (p.canApprove) return <>
-      {title(waiting ? "Waiting for your approval" : "Ready?", "Approving covers exactly this text. Any later edit needs a new approval.")}
+      {title(waiting ? "Waiting for your approval" : "Ready?", "Approving covers exactly what you see here. Any later edit needs a new approval.")}
       <div className="flex flex-wrap gap-2">
         <button className="btn btn-main" disabled={off} onClick={() => p.step("approve")}>Approve this text</button>
         {p.canEdit && !waiting && <button className="btn btn-plain" disabled={off} onClick={() => p.step("review")}>Ask someone else to approve</button>}
@@ -172,9 +200,12 @@ function Publishing(p: Props & { status: Post["status"]; pending: boolean; text:
   const how = p.connected ? "It goes out by itself through LinkedIn." : p.linkedinOn ? "LinkedIn is not connected, so we remind you here to post it by hand." : "We remind you here when it is time to post it by hand.";
   return <>
     {status === "scheduled" ? title(`Goes out ${pretty(post.scheduled_at!, post.timezone)}`, how) : status === "failed" ? title("Try again?", "Only do this once you have checked that the post is not on your profile.") : title("Approved", how)}
+    {status === "approved" && (p.free
+      ? <div className="mb-4 border-b pb-4"><button className="btn btn-main" disabled={pending} onClick={() => p.go(() => schedulePost(post.id, "next"))}>Next free time: {p.free}</button></div>
+      : <p className="mb-4"><Link className="link" href="/app/settings#voice">Set weekly posting times</Link> and posts line up by themselves.</p>)}
     <div className="flex flex-wrap items-end gap-3">
       <label><span className="label">Time in {post.timezone.replace(/_/g, " ")}</span><input type="datetime-local" className="field" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
-      <button className="btn btn-main" disabled={pending} onClick={() => p.go(() => schedulePost(post.id, when))}>{status === "scheduled" ? "Move" : "Schedule"}</button>
+      <button className={`btn ${p.free && status === "approved" ? "btn-plain" : "btn-main"}`} disabled={pending} onClick={() => p.go(() => schedulePost(post.id, when))}>{status === "scheduled" ? "Move" : "Schedule"}</button>
       {p.connected && status !== "scheduled" && <button className="btn btn-plain" disabled={pending} onClick={() => p.go(() => schedulePost(post.id, "now"))}>Publish now</button>}
       {status === "scheduled" && <button className="btn btn-quiet" disabled={pending} onClick={() => p.step("unschedule")}>Take off schedule</button>}
     </div>

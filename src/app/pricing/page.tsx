@@ -14,7 +14,7 @@ export default function Pricing() {
   return (
     <Site stock="bg-paper-green" top={<>
         <h1 className="max-w-4xl text-4xl font-black tracking-[-0.03em] sm:text-7xl">Pay for writing help, not for likes</h1>
-        <p className="mt-6 max-w-xl text-lg">Every plan has the coach, circles, calendar and insights. Paid plans raise the limits. Prices are in US dollars and exclude tax. You can pay in your own currency where our payment partner supports it, and you can cancel any month. Changed your mind? You get a payment back within {REFUND_DAYS} days.</p>
+        <p className="mt-6 max-w-xl text-lg">Every plan has the coach, circles, pictures, version history, calendar and insights. Paid plans raise the limits. Prices are in US dollars and exclude tax. You can pay in your own currency where our payment partner supports it, and you can cancel any month. Changed your mind? You get a payment back within {REFUND_DAYS} days.</p>
         {!open && <p className="mt-4 max-w-xl rounded-lg bg-paper-gold px-4 py-3 ">Online payment is not open yet. Every account starts on the free plan.</p>}
     </>}>
       <div className="mx-auto max-w-6xl px-4 pt-10 sm:px-6 sm:pt-14">

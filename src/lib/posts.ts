@@ -5,10 +5,13 @@ import { getDb, type Db } from "./db";
 import { UserError } from "./errors";
 import { notify } from "./notify";
 import { plans } from "./plans";
-import type { Ctx, Post } from "./types";
+import { nextFree } from "./time";
+import type { Ctx, Post, Slot, Status } from "./types";
 
 const SELECT = `select p.*, a.name author_name, a.headline author_headline, a.timezone,
-  m.impressions, m.reactions, m.comments, m.reposts
+  m.impressions, m.reactions, m.comments, m.reposts,
+  coalesce((select json_agg(json_build_object('id', i.id, 'width', i.width, 'height', i.height, 'alt', i.alt) order by i.created_at, i.id)
+    from post_images i where i.post_id = p.id), '[]'::json) images
   from posts p join authors a on a.id = p.author_id left join metrics m on m.post_id = p.id`;
 
 export const listPosts = async (ctx: Ctx, limit = 200) =>
@@ -41,6 +44,42 @@ export async function createPost(ctx: Ctx, authorId: string, body = "", topic = 
 
 const LOCKED = new Set(["publishing", "published"]);
 
+const KEEP = 50;
+/**
+ * Keeps the text that is about to be replaced. Saving happens at every pause in typing, so an ordinary draft
+ * is kept every ten minutes; a text that someone has read, or that the AI is replacing, is always kept.
+ */
+async function keepText(t: Db, p: Post, ai: boolean) {
+  if (!p.body.trim()) return;
+  if (p.status === "draft" && !ai && (await t.q("select 1 from post_history where post_id = $1 and kept_at > now() - interval '10 minutes' limit 1", [p.id])).length) return;
+  const [last] = await t.q<{ body: string; status: string }>("select body, status from post_history where post_id = $1 order by version desc limit 1", [p.id]);
+  if (last?.body === p.body && (p.status === "draft" || last.status === p.status)) return;
+  await t.q("insert into post_history (post_id, version, body, status, written_at) values ($1,$2,$3,$4,$5)", [p.id, p.version, p.body, p.status, p.updated_at]);
+  await t.q("delete from post_history where id in (select id from post_history where post_id = $1 order by version desc offset $2)", [p.id, KEEP]);
+}
+
+export interface OldText { id: string; version: number; body: string; status: Status; written_at: Date }
+export const listHistory = async (ctx: Ctx, id: string) =>
+  (await getDb()).q<OldText>(
+    `select h.id, h.version, h.body, h.status, h.written_at from post_history h join posts p on p.id = h.post_id
+     where p.workspace_id = $1 and p.id::text = $2 order by h.version desc`, [ctx.workspace.id, id]);
+
+/** For everything besides the text that readers will see. Like an edit, it makes a new version that nobody has approved. */
+export async function revise(ctx: Ctx, id: string, version: number, change: (t: Db, p: Post) => Promise<void>) {
+  mustEdit(ctx);
+  return (await getDb()).tx(async (t) => {
+    await t.q("select 1 from workspaces where id = $1 for update", [ctx.workspace.id]);
+    const p = await getPost(ctx, id, t, true);
+    if (LOCKED.has(p.status)) throw new UserError("This post is already published, so it is locked.");
+    if (p.version !== version) throw new UserError("Someone else changed this post. Reload to see their version.");
+    if (p.status !== "draft") await keepText(t, p, false);
+    await change(t, p);
+    const [r] = await t.q<{ version: number }>(
+      "update posts set version = version + 1, status = 'draft', approved_version = null, approved_by = null, updated_at = now() where id = $1 returning version", [p.id]);
+    return r!;
+  });
+}
+
 /** Changing the text makes a new version, which drops any approval and takes the post off the schedule. */
 export async function savePost(ctx: Ctx, id: string, input: { body: string; topic: string; version: number; ai?: boolean }) {
   mustEdit(ctx);
@@ -51,6 +90,7 @@ export async function savePost(ctx: Ctx, id: string, input: { body: string; topi
     if (LOCKED.has(p.status)) throw new UserError("This post is already published, so its text is locked.");
     if (p.version !== input.version) throw new UserError("Someone else changed this post. Reload to see their version.");
     const changed = p.body !== input.body;
+    if (changed) await keepText(t, p, input.ai ?? false);
     const [r] = await t.q<{ version: number; status: string }>(
       `update posts set body = $2, topic = $3, ai_assisted = ai_assisted or $4, updated_at = now(),
          version = version + $5::int,
@@ -93,22 +133,40 @@ export async function approve(ctx: Ctx, id: string, version: number) {
 export async function askForChanges(ctx: Ctx, id: string, note: string) {
   if (!mayApprove(ctx)) throw new UserError("In this workspace the owner or the client reviews posts.");
   if (!note.trim()) throw new UserError("Say what should change.");
-  const p = await getPost(ctx, id);
-  const done = await (await getDb()).q(
-    "update posts set status = 'draft', approved_version = null, approved_by = null, review_note = $2, updated_at = now() where id = $1 and status in ('in_review','approved') returning id",
-    [p.id, note.trim().slice(0, 1000)]);
-  if (!done.length) throw new UserError("This post is not waiting for approval any more.");
+  const p = await (await getDb()).tx(async (t) => {
+    const p = await getPost(ctx, id, t, true);
+    if (!["in_review", "approved"].includes(p.status)) throw new UserError("This post is not waiting for approval any more.");
+    await keepText(t, p, false);
+    await t.q("update posts set status = 'draft', approved_version = null, approved_by = null, review_note = $2, updated_at = now() where id = $1", [p.id, note.trim().slice(0, 1000)]);
+    return p;
+  });
   await notify("changes", { ...p, workspace: ctx.workspace, by: ctx.user, note: note.trim().slice(0, 1000) });
 }
 
-export async function schedule(ctx: Ctx, id: string, at: Date, now = new Date()) {
-  mustEdit(ctx);
+function checkTime(at: Date, now: Date) {
   if (at.getTime() < now.getTime() - 60_000) throw new UserError("Pick a time in the future.");
   if (at.getTime() > now.getTime() + 366 * 86_400_000) throw new UserError("Pick a time within the next year.");
+}
+
+/** The author's first weekly posting time that no other post of theirs has taken. */
+export async function nextSlot(ctx: Ctx, authorId: string, exceptPost: string, db?: Db, now = new Date()) {
+  const q = db ?? (await getDb());
+  const [a] = await q.q<{ slots: Slot[]; timezone: string }>("select slots, timezone from authors where workspace_id = $1 and id = $2", [ctx.workspace.id, authorId]);
+  if (!a?.slots.length) return null;
+  const taken = await q.q<{ scheduled_at: Date }>("select scheduled_at from posts where author_id = $1 and id <> $2 and status in ('scheduled','publishing') and scheduled_at is not null", [authorId, exceptPost]);
+  return nextFree(a.slots, a.timezone, taken.map((x) => x.scheduled_at), now);
+}
+
+/** Without a time it takes the author's next free slot. Returns the time the post got. */
+export async function schedule(ctx: Ctx, id: string, when: Date | "next", now = new Date()) {
+  mustEdit(ctx);
+  if (when !== "next") checkTime(when, now);
   const max = plans[ctx.workspace.plan].scheduled;
-  await (await getDb()).tx(async (t) => {
+  return (await getDb()).tx(async (t) => {
     await t.q("select 1 from workspaces where id = $1 for update", [ctx.workspace.id]);
     const p = await getPost(ctx, id, t, true);
+    const at = when === "next" ? await nextSlot(ctx, p.author_id, p.id, t, now) : when;
+    if (!at) throw new UserError("Set your weekly posting times in Settings first.");
     if (!["approved", "scheduled"].includes(p.status) || p.approved_version !== p.version) throw new UserError("Approve this version before scheduling it.");
     // After a downgrade the extra authors stay, but only the ones the plan covers can post.
     const covered = await t.q<{ id: string }>("select id from authors where workspace_id = $1 order by created_at, id limit $2", [ctx.workspace.id, plans[ctx.workspace.plan].authors]);
@@ -121,6 +179,7 @@ export async function schedule(ctx: Ctx, id: string, at: Date, now = new Date())
       if (n >= max) throw new UserError(`Your plan includes ${max} scheduled posts a month. Upgrade to schedule more.`);
     }
     await t.q("update posts set status = 'scheduled', scheduled_at = $2, scheduled_by = $3, last_error = null, updated_at = now() where id = $1", [p.id, at, ctx.user.id]);
+    return at;
   });
 }
 
