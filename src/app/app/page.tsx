@@ -6,6 +6,7 @@ import { getAccount, listAuthors } from "@/lib/accounts";
 import { aiReady } from "@/lib/ai";
 import { getBilling } from "@/lib/billing";
 import { listCircles } from "@/lib/circles";
+import { aiTrains } from "@/lib/llm";
 import { linkedinReady } from "@/lib/linkedin";
 import { mailReady } from "@/lib/mail";
 import { listIdeas, listPosts, mayApprove } from "@/lib/posts";
@@ -63,6 +64,7 @@ export default async function Today() {
           </li>))}</ul>}
         {edit && aiReady() && <ActionForm action={aiIdeas} submit="Suggest six ideas with AI" busy="Thinking" button="btn btn-quiet" className="mt-3 flex flex-wrap items-center gap-2">
           {authors.length > 1 ? <select name="author" aria-label="Author" className="field w-auto">{authors.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select> : <input type="hidden" name="author" value={authors[0]?.id ?? ""} />}
+        {aiTrains() && <p className="hint w-full">The free AI models may keep your voice notes and train on them.</p>}
         </ActionForm>}
       </section>
     </>

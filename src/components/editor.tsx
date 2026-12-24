@@ -12,7 +12,7 @@ import { ActionForm, CopyButton, Note } from "./form";
 import { paper, StatusChip } from "./ui";
 
 interface Props {
-  post: Post; canEdit: boolean; canApprove: boolean; connected: boolean; linkedinOn: boolean; ai: { ready: boolean; left: number };
+  post: Post; canEdit: boolean; canApprove: boolean; connected: boolean; linkedinOn: boolean; ai: { ready: boolean; left: number; trains: boolean };
   circles: { id: string; name: string }[]; suggested: string;
   feedback: { id: string; circle: string; stale: boolean; notes: { user_id: string; name: string; would_read: boolean; body: string }[] }[];
 }
@@ -203,6 +203,7 @@ function AiPanel({ authorId, body, use, ai }: { authorId: string; body: string; 
   return (
     <div className="space-y-5">
       <p className="hint">AI-written text can be wrong. You edit and approve it before it goes anywhere. {ai.left} actions left this month.</p>
+      {ai.trains && <p className="rounded-lg bg-paper-gold px-4 py-3">The free AI models may keep your draft and train on it. Leave out names and anything confidential.</p>}
       <div className="flex flex-wrap gap-2">
         <button className="btn btn-main" disabled={no} onClick={() => run(() => aiDraft(authorId, body), setDrafts)}>Draft from my notes</button>
         <button className="btn btn-plain" disabled={no} onClick={() => run(() => aiHooks(authorId, body), setHooks)}>Five openings</button>

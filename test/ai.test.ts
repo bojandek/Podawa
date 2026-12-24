@@ -45,7 +45,43 @@ beforeEach(async () => {
   vi.stubEnv("OPENROUTER_API_KEY", "or-test");
   vi.stubEnv("ANTHROPIC_API_KEY", "");
   vi.stubEnv("AI_MODELS", "");
+  vi.stubEnv("AI_PAID", "on");
+  vi.stubEnv("AI_TRAINING", "");
   await db.exec("delete from ai_usage");
+});
+
+describe("free AI", () => {
+  const F = "z-ai/glm-5.3:free", LAST = "google/gemma-4-26b-a4b-it:free";
+  beforeEach(() => vi.stubEnv("AI_PAID", ""));
+  it("asks only free models, with a price cap of zero, and tries the rest of the list when the first three are busy", async () => {
+    queue = [{ status: 429, json: { error: { code: 429, message: "x" } } }, chat(LAST, "```json\n" + good + "\n```")];
+    expect((await hooks()).hooks).toEqual(["One", "Two"]);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.body.models).toHaveLength(3);
+    expect(calls[1]!.body.models).toEqual([LAST]);
+    for (const c of calls) {
+      expect(c.body.models!.every((m) => m.endsWith(":free"))).toBe(true);
+      expect(c.body.provider).toEqual({ require_parameters: true, data_collection: "deny", max_price: { prompt: 0, completion: 0 } });
+    }
+  });
+  it("uses hosts that train on drafts only when told to", async () => {
+    vi.stubEnv("AI_TRAINING", "allow");
+    queue = [chat("particle-ai/particle-1:free", good)];
+    await hooks();
+    expect(calls[0]!.body.provider).toMatchObject({ data_collection: "allow", max_price: { prompt: 0, completion: 0 } });
+    expect(calls[0]!.body.models!.every((m) => m.endsWith(":free"))).toBe(true);
+    vi.stubEnv("AI_PAID", "on");
+    queue = [chat(A, good)];
+    await hooks();
+    expect(calls[1]!.body.provider).toMatchObject({ data_collection: "deny" });
+  });
+  it("skips paid names in the settings and never falls back to the paid Claude key", async () => {
+    vi.stubEnv("AI_MODELS", `${A},${F}`);
+    vi.stubEnv("ANTHROPIC_API_KEY", "direct");
+    queue = [{ status: 503, json: { error: { code: 503, message: "down" } } }];
+    await expect(hooks()).rejects.toThrow(/None of the AI models/);
+    expect(calls.map((c) => [c.path, c.body.models])).toEqual([["/chat/completions", [F]]]);
+  });
 });
 
 describe("AI models", () => {

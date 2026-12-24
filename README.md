@@ -18,7 +18,7 @@ Copy `.env.example` to `.env.local` to switch on:
 
 | What | Settings |
 | --- | --- |
-| AI writing | `OPENROUTER_API_KEY`; optional `AI_MODELS` (order of models) and `ANTHROPIC_API_KEY` (direct backup) |
+| AI writing | `OPENROUTER_API_KEY`; free models only, until `AI_PAID=on`. Optional `AI_MODELS` (order of models) and `ANTHROPIC_API_KEY` (direct backup, paid) |
 | Automatic publishing | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` |
 | Email: password links, confirmation, reminders | `RESEND_API_KEY`, `MAIL_FROM` |
 | Paid plans | `PADDLE_*`, steps in `.env.example` |

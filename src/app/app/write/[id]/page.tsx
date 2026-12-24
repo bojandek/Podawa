@@ -4,6 +4,7 @@ import { getAuthor } from "@/lib/accounts";
 import { aiReady, aiUsed } from "@/lib/ai";
 import { feedbackForPost, listCircles } from "@/lib/circles";
 import { UserError } from "@/lib/errors";
+import { aiTrains } from "@/lib/llm";
 import { linkedinReady } from "@/lib/linkedin";
 import { plans } from "@/lib/plans";
 import { getPost, mayApprove } from "@/lib/posts";
@@ -19,7 +20,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const suggested = post.scheduled_at && post.scheduled_at > new Date() ? toLocalInput(post.scheduled_at, post.timezone) : `${toLocalInput(new Date(Date.now() + 86_400_000), post.timezone).slice(0, 10)}T09:00`;
   return (
     <Editor key={post.id} post={post} canEdit={ctx.role !== "client"} canApprove={mayApprove(ctx)} connected={connected} linkedinOn={linkedinReady()}
-      ai={{ ready: aiReady(), left: Math.max(0, plans[ctx.workspace.plan].ai - used) }} circles={circles.map((c) => ({ id: c.id, name: c.name }))}
+      ai={{ ready: aiReady(), trains: aiTrains(), left: Math.max(0, plans[ctx.workspace.plan].ai - used) }} circles={circles.map((c) => ({ id: c.id, name: c.name }))}
       feedback={feedback.map((f) => ({ id: f.id, circle: f.circle, stale: f.body !== post.body, notes: f.feedback }))} suggested={suggested} />
   );
 }
